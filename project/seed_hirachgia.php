@@ -2435,7 +2435,7 @@ $__hirachgiaSeed = array(
     ),
     'usps' => array(
         array(
-            'icon' => 'ship',
+            'icon' => 'boat',
             'sort' => 0,
             'vi' => array(
                 'title' => 'chuyên vé tàu & bến Rạch Giá',

@@ -68,7 +68,7 @@ class HomeSectionApiController extends BladeHomeSectionController
 
             return [
                 'id' => $usp->id,
-                'icon' => $usp->icon,
+                'icon' => Usp::normalizeIcon($usp->icon),
                 'title' => $t?->title,
                 'description' => $t?->description,
             ];
@@ -171,61 +171,103 @@ class HomeSectionApiController extends BladeHomeSectionController
         $this->ensureDefaults();
         $locale = $request->string('locale', 'vi')->toString();
         app()->setLocale($locale);
-        $iconKeys = implode(',', array_keys(Usp::iconOptions()));
+        $iconOptions = Usp::iconOptions();
+        $iconKeys = implode(',', array_keys($iconOptions));
+        $iconList = collect($iconOptions)
+            ->map(fn (string $label, string $key) => "{$key} ({$label})")
+            ->implode(', ');
+
+        // Seed/cũ đôi khi dùng alias (ship → boat) — chuẩn hoá trước validate để lưu được.
+        $rawUsps = $request->input('usps');
+        if (is_array($rawUsps)) {
+            foreach ($rawUsps as $i => $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $rawUsps[$i]['icon'] = Usp::normalizeIcon($row['icon'] ?? null);
+            }
+            $request->merge(['usps' => $rawUsps]);
+        }
 
         try {
-            $validated = $request->validate([
-                'sections' => 'required|array',
-                'sections.*.id' => 'required|integer|exists:home_sections,id',
-                'sections.*.is_active' => 'nullable|boolean',
-                'sections.*.eyebrow' => 'nullable|string|max:255',
-                'sections.*.title' => 'nullable|string|max:255',
-                'sections.*.subtitle' => 'nullable|string',
-                'sections.*.body' => 'nullable|string',
-                'sections.*.meta_line' => 'nullable|string|max:255',
-                'sections.*.cta_label' => 'nullable|string|max:100',
-                'sections.*.cta_url' => 'nullable|string|max:500',
-                'sections.*.image_alt' => 'nullable|string|max:255',
-                'sections.*.image_media_id' => 'nullable|integer|exists:media,id',
-                'sections.*.remove_image' => 'nullable|boolean',
-                'usps' => 'required|array|min:1|max:4',
-                'usps.*.id' => 'nullable|integer|exists:usps,id',
-                'usps.*.icon' => 'required|string|in:'.$iconKeys,
-                'usps.*.title' => 'nullable|string|max:255',
-                'usps.*.description' => 'nullable|string|max:500',
-                'pills' => 'nullable|array|max:12',
-                'pills.*.id' => 'nullable|integer|exists:hero_pills,id',
-                'pills.*.target' => 'nullable|string|max:100',
-                'pills.*.label' => 'nullable|string|max:100',
-                'pills.*.is_active' => 'nullable|boolean',
-                'featured_tours' => 'nullable|array|max:12',
-                'featured_tours.*.id' => 'nullable|integer|exists:home_featured_tours,id',
-                'featured_tours.*.package_id' => 'nullable|integer|exists:packages,id',
-                'featured_cruises' => 'nullable|array|max:12',
-                'featured_cruises.*.id' => 'nullable|integer|exists:home_featured_cruises,id',
-                'featured_cruises.*.package_id' => 'nullable|integer|exists:packages,id',
-                'featured_countries' => 'nullable|array|max:12',
-                'featured_countries.*.id' => 'nullable|integer|exists:home_featured_countries,id',
-                'featured_countries.*.country_id' => 'nullable|integer|exists:countries,id',
-                'featured_platforms' => 'nullable|array|max:8',
-                'featured_platforms.*.id' => 'nullable|integer|exists:home_featured_review_platforms,id',
-                'featured_platforms.*.review_platform_id' => 'nullable|integer|exists:review_platforms,id',
-                'featured_transport' => 'nullable|array|max:12',
-                'featured_transport.*.id' => 'nullable|integer|exists:home_featured_services,id',
-                'featured_transport.*.service_id' => 'nullable|integer|exists:services,id',
-                'featured_support' => 'nullable|array|max:12',
-                'featured_support.*.id' => 'nullable|integer|exists:home_featured_services,id',
-                'featured_support.*.service_id' => 'nullable|integer|exists:services,id',
-                'featured_team_members' => 'nullable|array|max:12',
-                'featured_team_members.*.id' => 'nullable|integer|exists:home_featured_team_members,id',
-                'featured_team_members.*.team_member_id' => 'nullable|integer|exists:team_members,id',
-                'featured_reviews' => 'nullable|array|max:12',
-                'featured_reviews.*.id' => 'nullable|integer|exists:home_featured_reviews,id',
-                'featured_reviews.*.review_id' => 'nullable|integer|exists:reviews,id',
-                'featured_videos' => 'nullable|array|max:12',
-                'featured_videos.*.id' => 'nullable|integer|exists:home_featured_videos,id',
-                'featured_videos.*.experience_video_id' => 'nullable|integer|exists:experience_videos,id',
-            ]);
+            $validated = $request->validate(
+                [
+                    'sections' => 'required|array',
+                    'sections.*.id' => 'required|integer|exists:home_sections,id',
+                    'sections.*.is_active' => 'nullable|boolean',
+                    'sections.*.eyebrow' => 'nullable|string|max:255',
+                    'sections.*.title' => 'nullable|string|max:255',
+                    'sections.*.subtitle' => 'nullable|string',
+                    'sections.*.body' => 'nullable|string',
+                    'sections.*.meta_line' => 'nullable|string|max:255',
+                    'sections.*.cta_label' => 'nullable|string|max:100',
+                    'sections.*.cta_url' => 'nullable|string|max:500',
+                    'sections.*.image_alt' => 'nullable|string|max:255',
+                    'sections.*.image_media_id' => 'nullable|integer|exists:media,id',
+                    'sections.*.remove_image' => 'nullable|boolean',
+                    'usps' => 'required|array|min:1|max:8',
+                    'usps.*.id' => 'nullable|integer|exists:usps,id',
+                    'usps.*.icon' => 'required|string|in:'.$iconKeys,
+                    'usps.*.title' => 'nullable|string|max:255',
+                    'usps.*.description' => 'nullable|string|max:500',
+                    'pills' => 'nullable|array|max:12',
+                    'pills.*.id' => 'nullable|integer|exists:hero_pills,id',
+                    'pills.*.target' => 'nullable|string|max:100',
+                    'pills.*.label' => 'nullable|string|max:100',
+                    'pills.*.is_active' => 'nullable|boolean',
+                    'featured_tours' => 'nullable|array|max:12',
+                    'featured_tours.*.id' => 'nullable|integer|exists:home_featured_tours,id',
+                    'featured_tours.*.package_id' => 'nullable|integer|exists:packages,id',
+                    'featured_cruises' => 'nullable|array|max:12',
+                    'featured_cruises.*.id' => 'nullable|integer|exists:home_featured_cruises,id',
+                    'featured_cruises.*.package_id' => 'nullable|integer|exists:packages,id',
+                    'featured_countries' => 'nullable|array|max:12',
+                    'featured_countries.*.id' => 'nullable|integer|exists:home_featured_countries,id',
+                    'featured_countries.*.country_id' => 'nullable|integer|exists:countries,id',
+                    'featured_platforms' => 'nullable|array|max:8',
+                    'featured_platforms.*.id' => 'nullable|integer|exists:home_featured_review_platforms,id',
+                    'featured_platforms.*.review_platform_id' => 'nullable|integer|exists:review_platforms,id',
+                    'featured_transport' => 'nullable|array|max:12',
+                    'featured_transport.*.id' => 'nullable|integer|exists:home_featured_services,id',
+                    'featured_transport.*.service_id' => 'nullable|integer|exists:services,id',
+                    'featured_support' => 'nullable|array|max:12',
+                    'featured_support.*.id' => 'nullable|integer|exists:home_featured_services,id',
+                    'featured_support.*.service_id' => 'nullable|integer|exists:services,id',
+                    'featured_team_members' => 'nullable|array|max:12',
+                    'featured_team_members.*.id' => 'nullable|integer|exists:home_featured_team_members,id',
+                    'featured_team_members.*.team_member_id' => 'nullable|integer|exists:team_members,id',
+                    'featured_reviews' => 'nullable|array|max:12',
+                    'featured_reviews.*.id' => 'nullable|integer|exists:home_featured_reviews,id',
+                    'featured_reviews.*.review_id' => 'nullable|integer|exists:reviews,id',
+                    'featured_videos' => 'nullable|array|max:12',
+                    'featured_videos.*.id' => 'nullable|integer|exists:home_featured_videos,id',
+                    'featured_videos.*.experience_video_id' => 'nullable|integer|exists:experience_videos,id',
+                ],
+                [
+                    'usps.required' => 'Cần ít nhất một điểm nổi bật (USP).',
+                    'usps.min' => 'Cần ít nhất :min điểm nổi bật (USP).',
+                    'usps.max' => 'Tối đa :max điểm nổi bật (USP).',
+                    'usps.*.icon.required' => 'Điểm nổi bật thiếu mã icon — chọn từ danh sách.',
+                    'usps.*.icon.in' => 'Mã icon «:input» không được phép. Chỉ chấp nhận: '.$iconList.'.',
+                    'usps.*.title.max' => 'Tiêu đề USP tối đa :max ký tự.',
+                    'usps.*.description.max' => 'Mô tả USP tối đa :max ký tự.',
+                    'featured_platforms.*.review_platform_id.exists' => 'Nền tảng đánh giá không tồn tại hoặc đã bị xoá.',
+                    'featured_tours.*.package_id.exists' => 'Tour đã chọn không tồn tại hoặc đã bị xoá.',
+                    'featured_cruises.*.package_id.exists' => 'Du thuyền đã chọn không tồn tại hoặc đã bị xoá.',
+                    'featured_countries.*.country_id.exists' => 'Điểm đến đã chọn không tồn tại hoặc đã bị xoá.',
+                    'featured_transport.*.service_id.exists' => 'Dịch vụ vận chuyển không tồn tại hoặc đã bị xoá.',
+                    'featured_support.*.service_id.exists' => 'Dịch vụ bổ trợ không tồn tại hoặc đã bị xoá.',
+                    'featured_team_members.*.team_member_id.exists' => 'Thành viên đội ngũ không tồn tại hoặc đã bị xoá.',
+                    'featured_reviews.*.review_id.exists' => 'Cảm nhận / review không tồn tại hoặc đã bị xoá.',
+                    'featured_videos.*.experience_video_id.exists' => 'Video không tồn tại hoặc đã bị xoá.',
+                ],
+                [
+                    'usps' => 'điểm nổi bật (USP)',
+                    'usps.*.icon' => 'mã icon USP',
+                    'usps.*.title' => 'tiêu đề USP',
+                    'usps.*.description' => 'mô tả USP',
+                ],
+            );
         } catch (ValidationException $e) {
             return ApiResponse::fromValidation($e);
         }
@@ -264,15 +306,17 @@ class HomeSectionApiController extends BladeHomeSectionController
                 );
             }
 
+            $keptUspIds = [];
             foreach ($validated['usps'] as $sort => $uspData) {
                 $langId = Language::idByCode($locale);
                 if (! $langId) {
                     continue;
                 }
+                $icon = Usp::normalizeIcon($uspData['icon'] ?? null);
                 $usp = isset($uspData['id'])
                     ? Usp::query()->findOrFail($uspData['id'])
-                    : Usp::query()->create(['icon' => $uspData['icon'], 'sort' => $sort, 'is_active' => true]);
-                $usp->update(['icon' => $uspData['icon'], 'sort' => $sort, 'is_active' => true]);
+                    : Usp::query()->create(['icon' => $icon, 'sort' => $sort, 'is_active' => true]);
+                $usp->update(['icon' => $icon, 'sort' => $sort, 'is_active' => true]);
                 \App\Models\UspTranslation::query()->updateOrCreate(
                     ['usp_id' => $usp->id, 'language_id' => $langId],
                     [
@@ -280,7 +324,9 @@ class HomeSectionApiController extends BladeHomeSectionController
                         'description' => $uspData['description'] ?? null,
                     ],
                 );
+                $keptUspIds[] = $usp->id;
             }
+            Usp::query()->whereNotIn('id', $keptUspIds ?: [0])->delete();
 
             $this->saveHeroPills($request, $validated['pills'] ?? [], $locale);
 

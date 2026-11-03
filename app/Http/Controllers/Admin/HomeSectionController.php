@@ -109,49 +109,72 @@ class HomeSectionController extends Controller
     {
         $locale = $request->string('language', 'vi')->toString();
         $maxKb = (int) config('media.max_upload_kb', 5120);
-        $iconKeys = implode(',', array_keys(Usp::iconOptions()));
+        $iconOptions = Usp::iconOptions();
+        $iconKeys = implode(',', array_keys($iconOptions));
+        $iconList = collect($iconOptions)
+            ->map(fn (string $label, string $key) => "{$key} ({$label})")
+            ->implode(', ');
 
         // jquery.repeater names checkboxes as field[] → PHP gets ["1"]; flatten before validate.
         $this->normalizeRepeaterBooleans($request, 'pills', ['is_active']);
 
-        $validated = $request->validate([
-            'language' => 'required|string',
-            'sections' => 'required|array',
-            'sections.*.id' => 'required|integer|exists:home_sections,id',
-            'sections.*.is_active' => 'nullable|boolean',
-            'sections.*.eyebrow' => 'nullable|string|max:255',
-            'sections.*.title' => 'nullable|string|max:255',
-            'sections.*.subtitle' => 'nullable|string',
-            'sections.*.body' => 'nullable|string',
-            'sections.*.meta_line' => 'nullable|string|max:255',
-            'sections.*.cta_label' => 'nullable|string|max:100',
-            'sections.*.cta_url' => 'nullable|string|max:500',
-            'sections.*.image_alt' => 'nullable|string|max:255',
-            'sections.*.image' => 'nullable|image|max:'.$maxKb,
-            'sections.*.remove_image' => 'nullable|boolean',
-            'usps' => 'required|array|min:1|max:4',
-            'usps.*.id' => 'nullable|integer|exists:usps,id',
-            'usps.*.icon' => 'required|string|in:'.$iconKeys,
-            'usps.*.title' => 'nullable|string|max:255',
-            'usps.*.description' => 'nullable|string|max:500',
-            'pills' => 'nullable|array|max:12',
-            'pills.*.id' => 'nullable|integer|exists:hero_pills,id',
-            'pills.*.target' => 'nullable|string|max:100',
-            'pills.*.label' => 'nullable|string|max:100',
-            'pills.*.is_active' => 'nullable|boolean',
-            'featured_tours' => 'nullable|array|max:12',
-            'featured_tours.*.id' => 'nullable|integer|exists:home_featured_tours,id',
-            'featured_tours.*.package_id' => 'nullable|integer|exists:packages,id',
-            'featured_cruises' => 'nullable|array|max:12',
-            'featured_cruises.*.id' => 'nullable|integer|exists:home_featured_cruises,id',
-            'featured_cruises.*.package_id' => 'nullable|integer|exists:packages,id',
-            'featured_countries' => 'nullable|array|max:12',
-            'featured_countries.*.id' => 'nullable|integer|exists:home_featured_countries,id',
-            'featured_countries.*.country_id' => 'nullable|integer|exists:countries,id',
-            'featured_platforms' => 'nullable|array|max:8',
-            'featured_platforms.*.id' => 'nullable|integer|exists:home_featured_review_platforms,id',
-            'featured_platforms.*.review_platform_id' => 'nullable|integer|exists:review_platforms,id',
-        ]);
+        $rawUsps = $request->input('usps');
+        if (is_array($rawUsps)) {
+            foreach ($rawUsps as $i => $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $rawUsps[$i]['icon'] = Usp::normalizeIcon($row['icon'] ?? null);
+            }
+            $request->merge(['usps' => $rawUsps]);
+        }
+
+        $validated = $request->validate(
+            [
+                'language' => 'required|string',
+                'sections' => 'required|array',
+                'sections.*.id' => 'required|integer|exists:home_sections,id',
+                'sections.*.is_active' => 'nullable|boolean',
+                'sections.*.eyebrow' => 'nullable|string|max:255',
+                'sections.*.title' => 'nullable|string|max:255',
+                'sections.*.subtitle' => 'nullable|string',
+                'sections.*.body' => 'nullable|string',
+                'sections.*.meta_line' => 'nullable|string|max:255',
+                'sections.*.cta_label' => 'nullable|string|max:100',
+                'sections.*.cta_url' => 'nullable|string|max:500',
+                'sections.*.image_alt' => 'nullable|string|max:255',
+                'sections.*.image' => 'nullable|image|max:'.$maxKb,
+                'sections.*.remove_image' => 'nullable|boolean',
+                'usps' => 'required|array|min:1|max:8',
+                'usps.*.id' => 'nullable|integer|exists:usps,id',
+                'usps.*.icon' => 'required|string|in:'.$iconKeys,
+                'usps.*.title' => 'nullable|string|max:255',
+                'usps.*.description' => 'nullable|string|max:500',
+                'pills' => 'nullable|array|max:12',
+                'pills.*.id' => 'nullable|integer|exists:hero_pills,id',
+                'pills.*.target' => 'nullable|string|max:100',
+                'pills.*.label' => 'nullable|string|max:100',
+                'pills.*.is_active' => 'nullable|boolean',
+                'featured_tours' => 'nullable|array|max:12',
+                'featured_tours.*.id' => 'nullable|integer|exists:home_featured_tours,id',
+                'featured_tours.*.package_id' => 'nullable|integer|exists:packages,id',
+                'featured_cruises' => 'nullable|array|max:12',
+                'featured_cruises.*.id' => 'nullable|integer|exists:home_featured_cruises,id',
+                'featured_cruises.*.package_id' => 'nullable|integer|exists:packages,id',
+                'featured_countries' => 'nullable|array|max:12',
+                'featured_countries.*.id' => 'nullable|integer|exists:home_featured_countries,id',
+                'featured_countries.*.country_id' => 'nullable|integer|exists:countries,id',
+                'featured_platforms' => 'nullable|array|max:8',
+                'featured_platforms.*.id' => 'nullable|integer|exists:home_featured_review_platforms,id',
+                'featured_platforms.*.review_platform_id' => 'nullable|integer|exists:review_platforms,id',
+            ],
+            [
+                'usps.*.icon.in' => 'Mã icon «:input» không được phép. Chỉ chấp nhận: '.$iconList.'.',
+                'usps.*.icon.required' => 'Điểm nổi bật thiếu mã icon — chọn từ danh sách.',
+                'usps.max' => 'Tối đa :max điểm nổi bật (USP).',
+                'usps.min' => 'Cần ít nhất :min điểm nổi bật (USP).',
+            ],
+        );
 
         DB::transaction(function () use ($request, $validated, $locale) {
             foreach ($validated['sections'] as $key => $sectionData) {
@@ -204,18 +227,20 @@ class HomeSectionController extends Controller
                 }
             }
 
+            $keptUspIds = [];
             foreach ($validated['usps'] as $sort => $uspData) {
                 $langId = Language::idByCode($locale);
                 if (! $langId) {
                     continue;
                 }
 
+                $icon = Usp::normalizeIcon($uspData['icon'] ?? null);
                 $usp = isset($uspData['id'])
                     ? Usp::query()->findOrFail($uspData['id'])
-                    : Usp::query()->create(['icon' => $uspData['icon'], 'sort' => $sort, 'is_active' => true]);
+                    : Usp::query()->create(['icon' => $icon, 'sort' => $sort, 'is_active' => true]);
 
                 $usp->update([
-                    'icon' => $uspData['icon'],
+                    'icon' => $icon,
                     'sort' => $sort,
                     'is_active' => true,
                 ]);
@@ -227,7 +252,9 @@ class HomeSectionController extends Controller
                         'description' => $uspData['description'] ?? null,
                     ],
                 );
+                $keptUspIds[] = $usp->id;
             }
+            Usp::query()->whereNotIn('id', $keptUspIds ?: [0])->delete();
 
             $this->saveHeroPills($request, $validated['pills'] ?? [], $locale);
             $this->saveFeaturedTours($request, $validated['featured_tours'] ?? []);

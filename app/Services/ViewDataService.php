@@ -1147,7 +1147,7 @@ class ViewDataService
             ->with('translations')
             ->get()
             ->map(fn (Usp $usp) => [
-                'icon' => $usp->icon,
+                'icon' => Usp::normalizeIcon($usp->icon),
                 'title' => $usp->title,
                 'desc' => $usp->description,
             ])
