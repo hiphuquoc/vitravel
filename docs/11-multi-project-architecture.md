@@ -216,8 +216,29 @@ flowchart TB
 | Seed 1 profile | `php artisan project:seed {profile}` |
 | Seed all | `DatabaseSeeder` discover `seed_*.php` |
 | Domain CLI | `php artisan project:domain {code}` |
+| BaseOS Connect map | `php artisan project:baseos-connect-map` · `scripts/baseos-connect-map.sh` |
 
 Media upload: `projects/{code}/…`.
+
+### BaseOS Connect — lấy `project_id` trên VPS
+
+Sau khi seed đủ brand trên server, xuất map để điền **Giá trị cố định** từng connection BaseOS:
+
+```bash
+cd /path/to/vitravel-web
+php artisan project:baseos-connect-map
+# hoặc
+bash scripts/baseos-connect-map.sh --format=markdown --write=storage/app/baseos-connect-map.md
+```
+
+Mỗi brand dán vào BaseOS `/app/connect` → Cấu hình đăng bài:
+
+```text
+project_id=<id từ cột project_id>
+source=baseos
+```
+
+Format: `table` (mặc định) · `markdown` · `json` · `csv` · `defaults`.
 
 ---
 
