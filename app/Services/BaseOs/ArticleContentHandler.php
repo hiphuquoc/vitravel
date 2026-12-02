@@ -10,13 +10,16 @@ use App\Models\Language;
 use App\Models\Project;
 use App\Models\ProjectDomain;
 use App\Models\SeoEntryTranslation;
+use App\Services\MediaService;
 use App\Services\SeoService;
 use App\Support\ProjectContext;
 use BaseOS\Connect\Contracts\ContentHandler;
 use BaseOS\Connect\Exceptions\ReceiverException;
 use BaseOS\Connect\Support\CredentialStore;
 use BaseOS\Connect\Support\EnvWriter;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -33,6 +36,7 @@ final class ArticleContentHandler implements ContentHandler
 {
     public function __construct(
         private readonly SeoService $seo,
+        private readonly MediaService $media,
     ) {}
 
     public function upsert(array $data): array
@@ -118,11 +122,59 @@ final class ArticleContentHandler implements ContentHandler
                     'published_at' => $published ? now() : null,
                 ], 'article');
 
-                return $article->fresh(['seoEntry.translations']);
+                $featuredUrl = (string) ($content['featured_media']['url'] ?? '');
+                if ($featuredUrl !== '') {
+                    $this->attachFeaturedFromUrl($article, $featuredUrl, $slugSource);
+                }
+
+                return $article->fresh(['seoEntry.translations', 'mediaAttachments.media']);
             });
 
-            return $this->snapshot($article, $published ? 'published' : 'draft', $contentId !== '' ? $contentId : null, $locale, $project);
+            $bodyHtml = (string) ($content['body_html'] ?? '');
+
+            return $this->snapshot(
+                $article,
+                $published ? 'published' : 'draft',
+                $contentId !== '' ? $contentId : null,
+                $locale,
+                $project,
+                [
+                    'has_title' => true,
+                    'has_body' => trim(strip_tags($bodyHtml)) !== '',
+                    'has_featured' => filled($content['featured_media']['url'] ?? null)
+                        && $article->mediaAttachments()->where('role', 'cover')->exists(),
+                ],
+            );
         });
+    }
+
+    /** @param  array<string, mixed>  $_data */
+    public function schema(array $_data = []): array
+    {
+        return [
+            'flavor' => 'laravel',
+            'storage_profile' => 'custom_handler',
+            'requires_tenant_default' => true,
+            'handler' => class_basename(self::class),
+            'model' => Article::class,
+            'contract_writable' => [
+                ['contract_field' => 'title', 'column' => 'article_translations.title', 'column_exists' => true],
+                ['contract_field' => 'excerpt', 'column' => 'article_translations.excerpt', 'column_exists' => true],
+                ['contract_field' => 'body_html', 'column' => 'article_translations.content', 'column_exists' => true],
+                ['contract_field' => 'slug', 'column' => 'seo_entry_translations.slug_full', 'column_exists' => true],
+                ['contract_field' => 'featured_media.url', 'column' => 'media_attachments.cover', 'column_exists' => true],
+                ['contract_field' => 'meta.project_id', 'column' => 'articles.project_id', 'column_exists' => true],
+            ],
+            'suggested_field_map' => [],
+            'suggested_defaults' => [
+                'project_id' => '<ViTravel projects.id>',
+                'source' => 'baseos',
+            ],
+            'notes' => [
+                'Hub đa brand: bắt buộc defaults.project_id trên BaseOS Connect.',
+                'Nội dung ghi translations + SEO slug_full; ảnh cover từ featured_media.url.',
+            ],
+        ];
     }
 
     public function setState(string $remoteId, string $state): array
@@ -482,12 +534,17 @@ final class ArticleContentHandler implements ContentHandler
     /**
      * @return array<string, mixed>
      */
+    /**
+     * @param  array{has_title?: bool, has_body?: bool, has_featured?: bool, warnings?: list<string>}  $apply
+     * @return array<string, mixed>
+     */
     private function snapshot(
         Article $article,
         string $status,
         ?string $contentId,
         string $locale,
         Project $project,
+        array $apply = [],
     ): array {
         $entry = $article->seoEntry()->withoutGlobalScope('project')->with('translations')->first();
         $languageId = Language::idByCode($locale);
@@ -505,6 +562,11 @@ final class ArticleContentHandler implements ContentHandler
             $url = $path;
         }
 
+        $translation = $article->translationExact($locale) ?? $article->translation($locale);
+        $hasTitle = filled($translation?->title);
+        $hasBody = filled($translation?->content) && trim(strip_tags((string) $translation->content)) !== '';
+        $hasFeatured = $article->mediaAttachments()->where('role', 'cover')->exists();
+
         return [
             'remote_id' => (string) $article->getKey(),
             'url' => $url,
@@ -512,7 +574,68 @@ final class ArticleContentHandler implements ContentHandler
             'content_id' => $contentId,
             'modified_at' => optional($article->updated_at)->toIso8601String(),
             'found' => true,
+            'apply' => array_merge([
+                'storage_profile' => 'custom_handler',
+                'has_title' => $hasTitle,
+                'has_body' => $hasBody,
+                'has_featured' => $hasFeatured,
+                'warnings' => [],
+            ], $apply),
         ];
+    }
+
+    private function attachFeaturedFromUrl(Article $article, string $url, string $slugHint): void
+    {
+        try {
+            $response = Http::timeout(45)->withHeaders([
+                'User-Agent' => 'BaseOS-Connect-ViTravel/1.0',
+                'Accept' => 'image/*,*/*',
+            ])->get($url);
+            if (! $response->successful()) {
+                return;
+            }
+            $binary = $response->body();
+            if ($binary === '') {
+                return;
+            }
+
+            $pathName = (string) (parse_url($url, PHP_URL_PATH) ?: 'cover.jpg');
+            $basename = basename($pathName) ?: 'cover.jpg';
+            if (! str_contains($basename, '.')) {
+                $basename .= '.jpg';
+            }
+            $tmp = tempnam(sys_get_temp_dir(), 'bosimg');
+            if ($tmp === false) {
+                return;
+            }
+            file_put_contents($tmp, $binary);
+            $file = new UploadedFile($tmp, $basename, $response->header('Content-Type') ?: null, null, true);
+
+            $existing = $article->mediaAttachments()->where('role', 'cover')->with('media')->first();
+            if ($existing) {
+                $old = $existing->media;
+                $existing->delete();
+                if ($old) {
+                    $this->media->deleteMediaIfOrphan($old);
+                }
+            }
+
+            $media = $this->media->storeUploadedFile(
+                $file,
+                (string) config('media.articles', config('media.folder', 'vitravel/images')),
+                null,
+                Str::slug($slugHint) ?: null,
+                'cover',
+            );
+            $article->mediaAttachments()->create([
+                'media_id' => $media->id,
+                'role' => 'cover',
+                'sort' => 0,
+            ]);
+            @unlink($tmp);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function nullableString(mixed $value, int $max): ?string
