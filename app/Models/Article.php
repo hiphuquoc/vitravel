@@ -20,7 +20,7 @@ class Article extends Model
     protected array $translatable = ['title', 'excerpt', 'content', 'inline_related_links'];
 
     protected $fillable = [
-        'project_id', 'country_id', 'destination_id', 'blog_category_id', 'author_name',
+        'project_id', 'baseos_content_id', 'country_id', 'destination_id', 'blog_category_id', 'author_name',
         'rating', 'rating_count', 'view_count', 'status', 'published_at',
     ];
 

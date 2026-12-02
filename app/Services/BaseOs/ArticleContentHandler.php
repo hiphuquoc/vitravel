@@ -1,0 +1,530 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\BaseOs;
+
+use App\Models\Article;
+use App\Models\ArticleTranslation;
+use App\Models\Language;
+use App\Models\Project;
+use App\Models\ProjectDomain;
+use App\Models\SeoEntryTranslation;
+use App\Services\SeoService;
+use App\Support\ProjectContext;
+use BaseOS\Connect\Contracts\ContentHandler;
+use BaseOS\Connect\Exceptions\ReceiverException;
+use BaseOS\Connect\Support\CredentialStore;
+use BaseOS\Connect\Support\EnvWriter;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+
+/**
+ * BaseOS Connect handler for the ViTravel multi-brand hub.
+ *
+ * Stock EloquentContentHandler maps title/slug/body onto Article columns that do not
+ * exist (content lives in translations + SEO slug_full), and builds url() from APP_URL
+ * → https://vitravel.net/{id}. This handler writes the real article graph and returns
+ * an absolute URL on the brand production domain.
+ */
+final class ArticleContentHandler implements ContentHandler
+{
+    public function __construct(
+        private readonly SeoService $seo,
+    ) {}
+
+    public function upsert(array $data): array
+    {
+        $content = (array) ($data['content'] ?? []);
+        $options = (array) ($data['options'] ?? []);
+        $published = ($data['state'] ?? 'draft') === 'published';
+        $remoteId = (string) ($data['remote_id'] ?? '');
+        $contentId = (string) ($content['content_id'] ?? '');
+        $locale = $this->resolveLocale($content);
+        $project = $this->resolveProject($options, $content);
+
+        return ProjectContext::run($project, function () use (
+            $content, $options, $published, $remoteId, $contentId, $locale, $project
+        ) {
+            $this->forcePublicRoot($project);
+
+            $article = DB::transaction(function () use (
+                $content, $options, $published, $remoteId, $contentId, $locale, $project
+            ) {
+                $article = $this->findArticle($remoteId, $contentId) ?? new Article;
+
+                $attrs = [
+                    'project_id' => $project->id,
+                    'status' => $published ? 'published' : 'draft',
+                ];
+                if ($published && empty($article->published_at)) {
+                    $attrs['published_at'] = now();
+                }
+                if (! $published) {
+                    $attrs['published_at'] = null;
+                }
+
+                $blogCategoryId = (int) ($options['blog_category_id'] ?? $content['meta']['blog_category_id'] ?? 0);
+                if ($blogCategoryId > 0) {
+                    $attrs['blog_category_id'] = $blogCategoryId;
+                }
+
+                if (Schema::hasColumn('articles', 'baseos_content_id') && $contentId !== '') {
+                    $attrs['baseos_content_id'] = $contentId;
+                }
+
+                $article->fill($attrs)->save();
+
+                $languageId = Language::idByCode($locale);
+                if (! $languageId) {
+                    throw new ReceiverException('post.invalid', 'Locale không hợp lệ: '.$locale);
+                }
+
+                $title = trim((string) ($content['title'] ?? ''));
+                if ($title === '') {
+                    throw new ReceiverException('post.invalid', 'Thiếu title.');
+                }
+
+                ArticleTranslation::query()->updateOrCreate(
+                    ['article_id' => $article->id, 'language_id' => $languageId],
+                    [
+                        'title' => $title,
+                        'excerpt' => $this->nullableString($content['excerpt'] ?? null, 500),
+                        'content' => (string) ($content['body_html'] ?? ''),
+                    ],
+                );
+
+                $article->load(['blogCategory.translations', 'blogCategory.seoEntry']);
+                $parentId = $this->resolveSeoParentId($article, $locale);
+
+                $slugSource = trim((string) ($content['slug'] ?? ''));
+                if ($slugSource === '') {
+                    $slugSource = $title;
+                }
+                $seo = (array) ($content['seo'] ?? []);
+
+                $this->seo->syncSeo($article, $locale, [
+                    'slug' => $slugSource,
+                    'title' => $title,
+                    'seo_title' => $seo['title'] ?? $title,
+                    'seo_description' => $seo['description'] ?? ($content['excerpt'] ?? null),
+                    'keywords' => is_array($seo['keywords'] ?? null)
+                        ? implode(', ', $seo['keywords'])
+                        : ($seo['keywords'] ?? null),
+                    'status' => $published ? 'published' : 'draft',
+                    'parent_id' => $parentId,
+                    'published_at' => $published ? now() : null,
+                ], 'article');
+
+                return $article->fresh(['seoEntry.translations']);
+            });
+
+            return $this->snapshot($article, $published ? 'published' : 'draft', $contentId !== '' ? $contentId : null, $locale, $project);
+        });
+    }
+
+    public function setState(string $remoteId, string $state): array
+    {
+        $article = Article::withoutGlobalScope('project')->find($remoteId);
+        if (! $article) {
+            throw new ReceiverException('post.not_found', 'Bài không tồn tại.');
+        }
+
+        $project = $article->project_id
+            ? Project::query()->find($article->project_id)
+            : null;
+        if (! $project) {
+            throw new ReceiverException('post.invalid', 'Bài thiếu project_id.');
+        }
+
+        return ProjectContext::run($project, function () use ($article, $state, $project) {
+            $this->forcePublicRoot($project);
+
+            if ($state === 'trashed') {
+                $article->delete();
+
+                return $this->snapshot($article, 'trashed', $article->baseos_content_id ?? null, Language::defaultCode(), $project);
+            }
+
+            $published = $state === 'published';
+            $article->forceFill([
+                'status' => $published ? 'published' : 'draft',
+                'published_at' => $published ? ($article->published_at ?? now()) : null,
+            ])->save();
+
+            $locale = Language::defaultCode();
+            $entry = $article->seoEntry()->withoutGlobalScope('project')->first();
+            if ($entry) {
+                $languageId = Language::idByCode($locale);
+                if ($languageId) {
+                    $entry->translations()
+                        ->where('language_id', $languageId)
+                        ->update([
+                            'status' => $published ? 'published' : 'draft',
+                            'published_at' => $published ? now() : null,
+                        ]);
+                }
+            }
+
+            return $this->snapshot(
+                $article->fresh(['seoEntry.translations']),
+                $published ? 'published' : 'draft',
+                $article->baseos_content_id ?? null,
+                $locale,
+                $project,
+            );
+        });
+    }
+
+    public function fetch(string $remoteId): array
+    {
+        $article = Article::withoutGlobalScope('project')->with(['seoEntry.translations', 'project'])->find($remoteId);
+        if (! $article) {
+            throw new ReceiverException('post.not_found', 'Bài không tồn tại.');
+        }
+        $project = $article->project ?? Project::query()->find($article->project_id);
+        if (! $project) {
+            throw new ReceiverException('post.invalid', 'Bài thiếu project.');
+        }
+
+        return ProjectContext::run($project, function () use ($article, $project) {
+            $this->forcePublicRoot($project);
+            $status = $article->status === 'published' ? 'published' : 'draft';
+
+            return $this->snapshot($article, $status, $article->baseos_content_id ?? null, Language::defaultCode(), $project);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function find(array $data): array
+    {
+        $contentId = (string) ($data['content_id'] ?? '');
+        if ($contentId === '' || ! Schema::hasColumn('articles', 'baseos_content_id')) {
+            return ['found' => false];
+        }
+
+        $article = Article::withoutGlobalScope('project')
+            ->with(['seoEntry.translations', 'project'])
+            ->where('baseos_content_id', $contentId)
+            ->first();
+        if (! $article) {
+            return ['found' => false];
+        }
+
+        $project = $article->project ?? Project::query()->find($article->project_id);
+        if (! $project) {
+            return ['found' => false];
+        }
+
+        return ProjectContext::run($project, function () use ($article, $project) {
+            $this->forcePublicRoot($project);
+            $snap = $this->snapshot(
+                $article,
+                $article->status === 'published' ? 'published' : 'draft',
+                $article->baseos_content_id,
+                Language::defaultCode(),
+                $project,
+            );
+            $snap['found'] = true;
+
+            return $snap;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function resolveUrl(array $data): array
+    {
+        $url = (string) ($data['url'] ?? '');
+        if ($url === '') {
+            return ['found' => false];
+        }
+
+        $path = parse_url($url, PHP_URL_PATH) ?: $url;
+        $slugFull = '/'.trim((string) $path, '/');
+        if ($slugFull === '/') {
+            return ['found' => false];
+        }
+
+        $slugVariants = array_values(array_unique([
+            $slugFull,
+            '/'.ltrim($slugFull, '/'),
+            ltrim($slugFull, '/'),
+        ]));
+
+        $trans = SeoEntryTranslation::withoutGlobalScope('project')
+            ->whereIn('slug_full', $slugVariants)
+            ->first();
+        if (! $trans) {
+            return ['found' => false];
+        }
+
+        $entry = $trans->seoEntry()->withoutGlobalScope('project')->first();
+        if (! $entry || ! in_array((string) $entry->reference_type, ['article', Article::class], true)) {
+            return ['found' => false];
+        }
+
+        $article = Article::withoutGlobalScope('project')
+            ->with(['seoEntry.translations', 'project'])
+            ->find($entry->reference_id);
+        if (! $article) {
+            return ['found' => false];
+        }
+
+        $project = $article->project ?? Project::query()->find($article->project_id);
+        if (! $project) {
+            return ['found' => false];
+        }
+
+        return ProjectContext::run($project, function () use ($article, $project) {
+            $this->forcePublicRoot($project);
+            $snap = $this->snapshot(
+                $article,
+                $article->status === 'published' ? 'published' : 'draft',
+                $article->baseos_content_id ?? null,
+                Language::defaultCode(),
+                $project,
+            );
+            $snap['found'] = true;
+
+            return $snap;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function rotateSecret(array $data): array
+    {
+        $new = (string) ($data['new_secret'] ?? '');
+        if ($new === '' || strlen($new) < 16) {
+            throw new ReceiverException('post.invalid', 'new_secret không hợp lệ.');
+        }
+
+        $connectionId = trim((string) ($data['_connection_id']
+            ?? request()->attributes->get(CredentialStore::ATTR_CONNECTION_ID, '')
+            ?? config('baseos-connect.connection_id', '')));
+
+        /** @var CredentialStore $store */
+        $store = app(CredentialStore::class);
+        if ($connectionId !== '') {
+            $store->put(
+                $connectionId,
+                $new,
+                (string) config('baseos-connect.protocol', '2.1'),
+                (string) config('baseos-connect.api_base', '') ?: null,
+            );
+        }
+        if ($store->count() <= 1) {
+            EnvWriter::put(base_path('.env'), ['BASEOS_CONNECT_SECRET' => $new]);
+        }
+        config(['baseos-connect.secret' => $new]);
+
+        return ['ok' => true, 'rotated' => true];
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     * @param  array<string, mixed>  $content
+     */
+    private function resolveProject(array $options, array $content): Project
+    {
+        $projectId = (int) ($options['project_id']
+            ?? $options['defaults']['project_id']
+            ?? $content['meta']['project_id']
+            ?? 0);
+
+        if ($projectId > 0) {
+            $project = Project::query()->active()->find($projectId);
+            if ($project) {
+                return $project;
+            }
+        }
+
+        $host = strtolower((string) request()->getHost());
+        $host = preg_replace('/:\d+$/', '', $host) ?: $host;
+        if ($host !== '') {
+            $domain = ProjectDomain::query()
+                ->where('domain', $host)
+                ->orWhere('domain', 'www.'.$host)
+                ->orWhere('domain', preg_replace('/^www\./', '', $host))
+                ->with('project')
+                ->first();
+            if ($domain?->project?->is_active) {
+                return $domain->project;
+            }
+
+            $byPrimary = Project::query()->active()->where('primary_domain', $host)->first();
+            if ($byPrimary) {
+                return $byPrimary;
+            }
+        }
+
+        throw new ReceiverException(
+            'config.not_paired',
+            'Thiếu project_id trong Connect defaults (BaseOS → Cấu hình đăng bài → Giá trị cố định: project_id=…).',
+        );
+    }
+
+    private function findArticle(string $remoteId, string $contentId): ?Article
+    {
+        $q = Article::withoutGlobalScope('project');
+        if ($remoteId !== '') {
+            $found = (clone $q)->find($remoteId);
+            if ($found) {
+                return $found;
+            }
+        }
+        if ($contentId !== '' && Schema::hasColumn('articles', 'baseos_content_id')) {
+            return (clone $q)->where('baseos_content_id', $contentId)->first();
+        }
+
+        return null;
+    }
+
+    private function resolveSeoParentId(Article $article, string $locale): ?int
+    {
+        if ($article->blogCategory) {
+            $cat = $article->blogCategory;
+            $catSlug = $cat->translation($locale)?->slug
+                ?? $cat->translation()?->slug
+                ?? Str::slug((string) ($cat->translation($locale)?->name ?? 'category'));
+            $catSeo = $this->seo->ensureSeoFor($cat, 'blog_category', $locale, [
+                'slug' => $catSlug,
+                'title' => $cat->translation($locale)?->name ?? $catSlug,
+                'seo_title' => $cat->translation($locale)?->name ?? $catSlug,
+                'status' => 'published',
+                'parent_id' => $this->seo->ensureGuideHub($locale)->id,
+            ]);
+
+            return $catSeo->id;
+        }
+
+        return $this->seo->ensureGuideHub($locale)->id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     */
+    private function resolveLocale(array $content): string
+    {
+        $locale = strtolower(trim((string) ($content['locale'] ?? '')));
+        if ($locale !== '' && Language::idByCode($locale)) {
+            return $locale;
+        }
+
+        return Language::defaultCode();
+    }
+
+    private function forcePublicRoot(Project $project): void
+    {
+        URL::forceRootUrl($this->publicBaseUrl($project));
+    }
+
+    private function publicBaseUrl(Project $project): string
+    {
+        $request = request();
+        $reqHost = strtolower((string) $request->getHost());
+        $reqHost = preg_replace('/:\d+$/', '', $reqHost) ?: $reqHost;
+
+        if ($reqHost !== '' && $this->hostBelongsToProject($project, $reqHost)) {
+            return $request->getScheme().'://'.$reqHost;
+        }
+
+        $host = $this->preferredPublicHost($project);
+
+        return 'https://'.$host;
+    }
+
+    private function preferredPublicHost(Project $project): string
+    {
+        $domains = $project->relationLoaded('domains')
+            ? $project->domains
+            : $project->domains()->get();
+
+        $candidates = collect([$project->primary_domain])
+            ->merge($domains->where('is_primary', true)->pluck('domain'))
+            ->merge($domains->pluck('domain'))
+            ->filter(fn ($d) => is_string($d) && $d !== '')
+            ->map(fn ($d) => strtolower(preg_replace('/:\d+$/', '', $d) ?: $d))
+            ->unique()
+            ->values();
+
+        $prod = $candidates->first(function (string $d) {
+            return ! str_ends_with($d, '.dev')
+                && ! str_contains($d, 'localhost')
+                && ! str_ends_with($d, '.test');
+        });
+
+        return $prod ?: (string) ($candidates->first() ?: 'vitravel.net');
+    }
+
+    private function hostBelongsToProject(Project $project, string $host): bool
+    {
+        $aliases = [$host, 'www.'.$host, preg_replace('/^www\./', '', $host)];
+        if (in_array(strtolower((string) $project->primary_domain), $aliases, true)) {
+            return true;
+        }
+
+        return $project->domains()
+            ->whereIn('domain', $aliases)
+            ->exists();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(
+        Article $article,
+        string $status,
+        ?string $contentId,
+        string $locale,
+        Project $project,
+    ): array {
+        $entry = $article->seoEntry()->withoutGlobalScope('project')->with('translations')->first();
+        $languageId = Language::idByCode($locale);
+        $trans = $languageId && $entry
+            ? $entry->translations->firstWhere('language_id', $languageId)
+            : null;
+
+        $path = $trans && filled($trans->slug_full)
+            ? seo_public_url($trans, $locale)
+            : '/';
+
+        if (! str_starts_with($path, 'http')) {
+            $url = rtrim($this->publicBaseUrl($project), '/').'/'.ltrim($path, '/');
+        } else {
+            $url = $path;
+        }
+
+        return [
+            'remote_id' => (string) $article->getKey(),
+            'url' => $url,
+            'status' => $status,
+            'content_id' => $contentId,
+            'modified_at' => optional($article->updated_at)->toIso8601String(),
+            'found' => true,
+        ];
+    }
+
+    private function nullableString(mixed $value, int $max): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $s = trim((string) $value);
+        if ($s === '') {
+            return null;
+        }
+
+        return mb_substr($s, 0, $max);
+    }
+}

@@ -220,6 +220,24 @@ flowchart TB
 
 Media upload: `projects/{code}/…`.
 
+### BaseOS Connect — handler hub + `project_id`
+
+Hub Laravel dùng `App\Services\BaseOs\ArticleContentHandler` (không dùng Eloquent map mặc định):
+
+```dotenv
+BASEOS_CONNECT_HANDLER="App\\Services\\BaseOs\\ArticleContentHandler"
+BASEOS_CONNECT_MODEL="App\\Models\\Article"
+```
+
+Handler ghi `article_translations` + SEO `slug_full`, trả URL tuyệt đối theo domain brand (`primary_domain` / Host), không dùng `APP_URL` + `/{id}`.
+
+Mỗi connection BaseOS → **Giá trị cố định**:
+
+```
+project_id=<id>
+source=baseos
+```
+
 ### BaseOS Connect — lấy `project_id` trên VPS
 
 Sau khi seed đủ brand trên server, xuất map để điền **Giá trị cố định** từng connection BaseOS:
