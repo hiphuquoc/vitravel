@@ -4014,7 +4014,17 @@ class ViewDataService
         $seoTranslation = $article->seoEntry?->translation($this->locale());
         $content = $translation?->content ?? [];
         if (is_string($content)) {
-            $content = json_decode($content, true) ?? [];
+            $trimmed = trim($content);
+            if ($trimmed !== '' && ($trimmed[0] === '[' || $trimmed[0] === '{')) {
+                $content = json_decode($trimmed, true) ?? [];
+            } elseif ($trimmed !== '' && str_contains($trimmed, '<')) {
+                // Bài cũ / Connect từng ghi HTML thô — chuyển sang blocks để guide không trống.
+                $content = \App\Support\ArticleHtmlToBlocks::convert($trimmed);
+            } elseif ($trimmed !== '') {
+                $content = [['type' => 'p', 'text' => $trimmed]];
+            } else {
+                $content = [];
+            }
         }
 
         return [

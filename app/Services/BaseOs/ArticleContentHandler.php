@@ -10,8 +10,10 @@ use App\Models\Language;
 use App\Models\Project;
 use App\Models\ProjectDomain;
 use App\Models\SeoEntryTranslation;
+use App\Services\HtmlCacheService;
 use App\Services\MediaService;
 use App\Services\SeoService;
+use App\Support\ArticleHtmlToBlocks;
 use App\Support\ProjectContext;
 use BaseOS\Connect\Contracts\ContentHandler;
 use BaseOS\Connect\Exceptions\ReceiverException;
@@ -91,12 +93,14 @@ final class ArticleContentHandler implements ContentHandler
                     throw new ReceiverException('post.invalid', 'Thiếu title.');
                 }
 
+                $blocks = ArticleHtmlToBlocks::convert((string) ($content['body_html'] ?? ''));
                 ArticleTranslation::query()->updateOrCreate(
                     ['article_id' => $article->id, 'language_id' => $languageId],
                     [
                         'title' => $title,
                         'excerpt' => $this->nullableString($content['excerpt'] ?? null, 500),
-                        'content' => (string) ($content['body_html'] ?? ''),
+                        // Guide show / ViewDataService kỳ vọng JSON array of blocks (p/h2/h3/ul…), không phải HTML thô.
+                        'content' => $blocks === [] ? '' : (json_encode($blocks, JSON_UNESCAPED_UNICODE) ?: ''),
                     ],
                 );
 
@@ -131,6 +135,7 @@ final class ArticleContentHandler implements ContentHandler
             });
 
             $bodyHtml = (string) ($content['body_html'] ?? '');
+            $this->bustHtmlCache($article);
 
             return $this->snapshot(
                 $article,
@@ -168,11 +173,10 @@ final class ArticleContentHandler implements ContentHandler
             'suggested_field_map' => [],
             'suggested_defaults' => [
                 'project_id' => '<ViTravel projects.id>',
-                'source' => 'baseos',
             ],
             'notes' => [
                 'Hub đa brand: bắt buộc defaults.project_id trên BaseOS Connect.',
-                'Nội dung ghi translations + SEO slug_full; ảnh cover từ featured_media.url.',
+                'Nội dung ghi translations (JSON blocks) + SEO slug_full; ảnh cover từ featured_media.url.',
             ],
         ];
     }
@@ -564,7 +568,8 @@ final class ArticleContentHandler implements ContentHandler
 
         $translation = $article->translationExact($locale) ?? $article->translation($locale);
         $hasTitle = filled($translation?->title);
-        $hasBody = filled($translation?->content) && trim(strip_tags((string) $translation->content)) !== '';
+        $rawContent = (string) ($translation?->content ?? '');
+        $hasBody = $this->contentHasBody($rawContent);
         $hasFeatured = $article->mediaAttachments()->where('role', 'cover')->exists();
 
         return [
@@ -649,5 +654,59 @@ final class ArticleContentHandler implements ContentHandler
         }
 
         return mb_substr($s, 0, $max);
+    }
+
+    private function contentHasBody(string $raw): bool
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return false;
+        }
+        if ($raw[0] === '[') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                foreach ($decoded as $block) {
+                    if (! is_array($block)) {
+                        continue;
+                    }
+                    $text = (string) ($block['text'] ?? '');
+                    if ($text !== '' && trim(strip_tags($text)) !== '') {
+                        return true;
+                    }
+                    foreach ((array) ($block['items'] ?? []) as $item) {
+                        if (trim(strip_tags((string) $item)) !== '') {
+                            return true;
+                        }
+                    }
+                    if (filled($block['src'] ?? null)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        return trim(strip_tags($raw)) !== '';
+    }
+
+    private function bustHtmlCache(Article $article): void
+    {
+        try {
+            $entry = $article->seoEntry()->withoutGlobalScope('project')->with('translations')->first();
+            if (! $entry) {
+                return;
+            }
+            $cache = app(HtmlCacheService::class);
+            foreach ($entry->translations as $trans) {
+                $slugFull = trim((string) ($trans->slug_full ?? ''));
+                if ($slugFull === '' || str_contains($slugFull, '__trashed-') || str_contains($slugFull, '__orphaned-')) {
+                    continue;
+                }
+                $cache->clear(HtmlCacheService::buildKey($slugFull));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }
