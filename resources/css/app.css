@@ -5706,10 +5706,18 @@
         border-top: 1px solid var(--color-line, #ddd9c2);
     }
 
+    /* Khoảng item TOC — dùng chung inline + drawer */
+    .article-toc,
+    .article-toc-drawer {
+        --toc-item-gap-before: 0.35rem;
+        --toc-item-gap-after: 0.45rem;
+        --toc-link-pad-y: 0.35rem;
+    }
+
     .article-toc__list {
         list-style: none;
         margin: 0;
-        padding: var(--space-card-stack-lg) var(--space-card) var(--space-card);
+        padding: var(--space-card-stack) var(--space-card) var(--space-card);
         display: flex;
         flex-direction: column;
         gap: 0;
@@ -5717,13 +5725,13 @@
     }
 
     .article-toc__list--drawer {
-        padding: 0.65rem 0.75rem 1.25rem;
+        padding: 0;
     }
 
-    /* Phân cách item: gạch đứt tinh tế + khoảng thở trên/dưới */
+    /* Phân cách item: gạch đứt + khoảng gọn (đồng bộ drawer) */
     .article-toc__item + .article-toc__item {
-        margin-top: var(--space-card-stack);
-        padding-top: var(--space-card-stack);
+        margin-top: var(--toc-item-gap-before);
+        padding-top: var(--toc-item-gap-after);
         border-top: 1px dashed color-mix(in srgb, var(--color-line, #ddd9c2) 82%, var(--color-primary-200, #d3e0b2));
     }
 
@@ -5734,7 +5742,7 @@
     .article-toc__link {
         display: block;
         width: 100%;
-        padding: 0.35rem 0;
+        padding: var(--toc-link-pad-y) 0;
         border-radius: 0;
         background: transparent;
         text-decoration: none;
@@ -5746,13 +5754,6 @@
         transition: color 0.12s ease;
     }
 
-    /* H2 — nổi bằng typography (không box / rail / radius) */
-    .article-toc__item:not(.article-toc__item--sub) .article-toc__link {
-        font-weight: 700;
-        color: var(--color-ink, #272b23);
-        letter-spacing: -0.01em;
-    }
-
     .article-toc__item--sub .article-toc__link {
         font-size: 0.95em;
         color: var(--color-muted, #817d6e);
@@ -5760,18 +5761,9 @@
         padding-left: 0.85rem;
     }
 
-    .article-toc__link:hover {
-        color: var(--color-primary-700, #455f2c);
-    }
-
+    .article-toc__link:hover,
     .article-toc__link.is-active {
         color: var(--color-primary-700, #455f2c);
-        font-weight: 600;
-    }
-
-    .article-toc__item:not(.article-toc__item--sub) .article-toc__link.is-active {
-        color: var(--color-primary-800, #3a4e27);
-        font-weight: 700;
     }
 
     /*
@@ -5988,10 +5980,9 @@
         gap: 0;
     }
 
-    /* Gọn hơn inline TOC: 1 khoảng quanh gạch đứt (không nhân đôi margin+padding) */
     .article-toc-drawer__item + .article-toc-drawer__item {
-        margin-top: 0.35rem;
-        padding-top: 0.45rem;
+        margin-top: var(--toc-item-gap-before);
+        padding-top: var(--toc-item-gap-after);
         border-top: 1px dashed color-mix(in srgb, var(--color-line, #ddd9c2) 82%, var(--color-primary-200, #d3e0b2));
     }
 
@@ -6004,7 +5995,7 @@
         align-items: flex-start;
         width: 100%;
         min-height: 0;
-        padding: 0.35rem 0;
+        padding: var(--toc-link-pad-y) 0;
         border: 0;
         border-radius: 0;
         background: transparent;
@@ -6017,14 +6008,7 @@
         transition: color 0.12s ease;
     }
 
-    .article-toc-drawer__item:not(.article-toc-drawer__item--sub) .article-toc-drawer__link {
-        font-weight: 700;
-        color: var(--color-ink, #272b23);
-        letter-spacing: -0.01em;
-    }
-
     .article-toc-drawer__item--sub .article-toc-drawer__link {
-        padding-block: 0.28rem;
         padding-left: 0.85rem;
         font-size: 0.95em;
         font-weight: 400;
@@ -6036,21 +6020,8 @@
         flex: 1;
     }
 
-    .article-toc-drawer__link:hover {
-        color: var(--color-primary-700, #455f2c);
-    }
-
+    .article-toc-drawer__link:hover,
     .article-toc-drawer__link.is-active {
-        color: var(--color-primary-700, #455f2c);
-        font-weight: 600;
-    }
-
-    .article-toc-drawer__item:not(.article-toc-drawer__item--sub) .article-toc-drawer__link.is-active {
-        color: var(--color-primary-800, #3a4e27);
-        font-weight: 700;
-    }
-
-    .article-toc-drawer__item--sub .article-toc-drawer__link.is-active {
         color: var(--color-primary-700, #455f2c);
     }
 
@@ -6172,22 +6143,11 @@
             border-radius: 0.75rem;
         }
 
-        .article-toc__item + .article-toc__item {
-            margin-top: var(--space-card-stack);
-            padding-top: var(--space-card-stack);
-        }
-
-        .article-toc-drawer__item + .article-toc-drawer__item {
-            margin-top: 0.3rem;
-            padding-top: 0.4rem;
-        }
-
-        .article-toc__link {
-            padding-block: 0.3rem;
-        }
-
-        .article-toc-drawer__link {
-            padding-block: 0.3rem;
+        .article-toc,
+        .article-toc-drawer {
+            --toc-item-gap-before: 0.3rem;
+            --toc-item-gap-after: 0.4rem;
+            --toc-link-pad-y: 0.3rem;
         }
     }
 
@@ -7225,9 +7185,15 @@
     .prose-travel > :last-child {
         margin-bottom: 0;
     }
+    /* H2 = chương: vạch brand trái ~4px, cao ~cap-height (không full line-box) */
     .prose-travel h2 {
+        position: relative;
         margin-top: var(--space-stack-lg);
         margin-bottom: var(--space-card-stack-lg);
+        padding: 0 0 0 0.85rem;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
         scroll-margin-top: calc(var(--site-header-offset, 4.25rem) + var(--space-stack));
         font-family: var(--font-display);
         font-size: clamp(1.35rem, 1.2rem + 0.7vw, 1.875rem);
@@ -7236,6 +7202,23 @@
         letter-spacing: -0.02em;
         color: var(--color-ink, #272b23);
         text-wrap: pretty;
+    }
+
+    .prose-travel h2::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.12em;
+        bottom: 0.12em;
+        width: 4px;
+        border-radius: 1px;
+        background: var(--color-primary-500, #6b8f3f);
+        pointer-events: none;
+    }
+
+    .prose-travel h2:first-child,
+    .prose-travel > :first-child h2 {
+        margin-top: 0;
     }
     .prose-travel h3 {
         margin-top: var(--space-stack);
@@ -7502,6 +7485,7 @@
         .prose-travel h2 {
             font-size: clamp(1.25rem, 1.15rem + 0.55vw, 1.55rem);
             margin-top: var(--space-stack);
+            padding-left: 0.75rem;
         }
 
         .prose-travel h3 {
@@ -7524,6 +7508,10 @@
     }
 
     @media (max-width: 567px) {
+        .prose-travel h2 {
+            padding-left: 0.7rem;
+        }
+
         .prose-travel ul,
         .prose-travel ol {
             padding-left: 1.1em;
