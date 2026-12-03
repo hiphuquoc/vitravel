@@ -681,6 +681,11 @@ final class ArticleContentHandler implements ContentHandler
                     if (filled($block['src'] ?? null)) {
                         return true;
                     }
+                    $island = (string) ($block['html'] ?? '');
+                    if (trim(strip_tags($island)) !== ''
+                        || preg_match('/<(img|table|iframe|svg|video|pre)\b/i', $island)) {
+                        return true;
+                    }
                 }
 
                 return false;

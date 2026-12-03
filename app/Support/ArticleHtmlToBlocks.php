@@ -5,12 +5,26 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Chuyển body HTML (BaseOS Connect body_html) → mảng block mà guide show / ViewDataService kỳ vọng.
+ * Chuyển body HTML (BaseOS Connect body_html) → mảng block guide / ViewDataService.
  *
- * Block types: p | h2 | h3 | ul | ol | image
+ * Block types: p | h2 | h3 | ul | ol | image | html
+ *
+ * `html` giữ nguyên outerHTML cho table / figure phức tạp / code / iframe /
+ * infographic / wrapper có class·style — không flatten thành một đoạn chữ.
  */
 final class ArticleHtmlToBlocks
 {
+    /** Tag luôn giữ nguyên cả cây (không tách con). */
+    private const PRESERVE_TAGS = [
+        'table', 'thead', 'tbody', 'tfoot', 'colgroup',
+        'pre', 'iframe', 'video', 'audio', 'canvas', 'svg', 'object', 'embed',
+        'form', 'style', 'details', 'blockquote',
+        'hr',
+    ];
+
+    /** class gợi ý widget / layout — giữ nguyên wrapper. */
+    private const PRESERVE_CLASS_RE = '/\b(infographic|table|code|embed|chart|widget|callout|box|gallery|media|figure|card|panel|quote|highlight|promo|cta|grid|flex|prose|rich|custom|wp-|align|has-)\b/i';
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -32,7 +46,7 @@ final class ArticleHtmlToBlocks
         if (! str_contains($html, '<')) {
             $text = trim(html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
-            return $text === '' ? [] : [['type' => 'p', 'text' => $text]];
+            return $text === '' ? [] : [['type' => 'p', 'text' => htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')]];
         }
 
         $wrapped = '<!DOCTYPE html><html><body>'.$html.'</body></html>';
@@ -44,22 +58,41 @@ final class ArticleHtmlToBlocks
 
         $body = $dom->getElementsByTagName('body')->item(0);
         if (! $body) {
-            $text = trim(strip_tags($html));
-
-            return $text === '' ? [] : [['type' => 'p', 'text' => $text]];
+            return [['type' => 'html', 'html' => $html]];
         }
 
         $blocks = [];
         self::walk($body, $blocks);
 
         if ($blocks === []) {
-            $text = trim(preg_replace('/\s+/u', ' ', strip_tags($html)) ?? '');
-            if ($text !== '') {
-                $blocks[] = ['type' => 'p', 'text' => $text];
-            }
+            return [['type' => 'html', 'html' => $html]];
         }
 
-        return $blocks;
+        return self::mergeAdjacentHtml($blocks);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $blocks
+     * @return list<array<string, mixed>>
+     */
+    private static function mergeAdjacentHtml(array $blocks): array
+    {
+        $out = [];
+        foreach ($blocks as $block) {
+            if (
+                ($block['type'] ?? '') === 'html'
+                && $out !== []
+                && ($out[array_key_last($out)]['type'] ?? '') === 'html'
+            ) {
+                $out[array_key_last($out)]['html'] =
+                    rtrim((string) $out[array_key_last($out)]['html'])."\n".ltrim((string) ($block['html'] ?? ''));
+
+                continue;
+            }
+            $out[] = $block;
+        }
+
+        return $out;
     }
 
     /**
@@ -67,12 +100,12 @@ final class ArticleHtmlToBlocks
      */
     private static function walk(\DOMNode $node, array &$blocks): void
     {
-        foreach ($node->childNodes as $child) {
+        foreach (iterator_to_array($node->childNodes) as $child) {
             if (! $child instanceof \DOMElement) {
                 if ($child instanceof \DOMText) {
                     $t = trim(preg_replace('/\s+/u', ' ', $child->textContent) ?? '');
                     if ($t !== '') {
-                        $blocks[] = ['type' => 'p', 'text' => $t];
+                        $blocks[] = ['type' => 'p', 'text' => htmlspecialchars($t, ENT_QUOTES | ENT_HTML5, 'UTF-8')];
                     }
                 }
 
@@ -81,7 +114,16 @@ final class ArticleHtmlToBlocks
 
             $tag = strtolower($child->tagName);
 
-            if (in_array($tag, ['script', 'style', 'noscript'], true)) {
+            if ($tag === 'script' || $tag === 'noscript') {
+                continue;
+            }
+
+            if (self::shouldPreserve($child)) {
+                $raw = self::outerHtml($child);
+                if (trim($raw) !== '') {
+                    $blocks[] = ['type' => 'html', 'html' => $raw];
+                }
+
                 continue;
             }
 
@@ -101,15 +143,30 @@ final class ArticleHtmlToBlocks
             }
 
             if ($tag === 'p') {
+                if (self::paragraphLooksRich($child)) {
+                    $raw = self::outerHtml($child);
+                    if (trim($raw) !== '') {
+                        $blocks[] = ['type' => 'html', 'html' => $raw];
+                    }
+
+                    continue;
+                }
                 $text = self::innerHtmlInline($child);
                 if (trim(strip_tags($text)) !== '') {
                     $blocks[] = ['type' => 'p', 'text' => $text];
+                } elseif ($child->getElementsByTagName('img')->length > 0) {
+                    $blocks[] = ['type' => 'html', 'html' => self::outerHtml($child)];
                 }
 
                 continue;
             }
 
             if ($tag === 'ul' || $tag === 'ol') {
+                if (self::listLooksRich($child)) {
+                    $blocks[] = ['type' => 'html', 'html' => self::outerHtml($child)];
+
+                    continue;
+                }
                 $items = [];
                 foreach ($child->childNodes as $li) {
                     if ($li instanceof \DOMElement && strtolower($li->tagName) === 'li') {
@@ -128,7 +185,12 @@ final class ArticleHtmlToBlocks
 
             if ($tag === 'img') {
                 $src = trim((string) $child->getAttribute('src'));
-                if ($src !== '') {
+                if ($src === '') {
+                    continue;
+                }
+                if ($child->hasAttribute('class') || $child->hasAttribute('style') || $child->hasAttribute('width')) {
+                    $blocks[] = ['type' => 'html', 'html' => self::outerHtml($child)];
+                } else {
                     $blocks[] = [
                         'type' => 'image',
                         'src' => $src,
@@ -140,6 +202,17 @@ final class ArticleHtmlToBlocks
             }
 
             if ($tag === 'figure') {
+                // Figure có class/style/data hoặc cấu trúc phức tạp → giữ HTML (CSS / infographic).
+                if (! self::isSimpleImageFigure($child)
+                    || $child->hasAttribute('class')
+                    || $child->hasAttribute('style')
+                    || $child->hasAttribute('data-media-status')
+                    || $child->hasAttribute('data-slot')
+                ) {
+                    $blocks[] = ['type' => 'html', 'html' => self::outerHtml($child)];
+
+                    continue;
+                }
                 $img = $child->getElementsByTagName('img')->item(0);
                 $src = $img instanceof \DOMElement ? trim((string) $img->getAttribute('src')) : '';
                 $caption = '';
@@ -156,18 +229,106 @@ final class ArticleHtmlToBlocks
                 continue;
             }
 
-            if (in_array($tag, ['div', 'section', 'article', 'main', 'blockquote', 'span'], true)) {
+            // Wrapper trần (không class/style) → đi sâu; còn lại giữ HTML.
+            if (in_array($tag, ['div', 'section', 'article', 'main', 'span', 'aside'], true)
+                && ! self::shouldPreserve($child)) {
                 self::walk($child, $blocks);
 
                 continue;
             }
 
-            // Fallback: treat as paragraph if it has text
-            $text = self::innerHtmlInline($child);
-            if (trim(strip_tags($text)) !== '') {
-                $blocks[] = ['type' => 'p', 'text' => $text];
+            $raw = self::outerHtml($child);
+            if (trim(strip_tags($raw)) !== '' || preg_match('/<(img|table|iframe|svg|video|pre|figure)\b/i', $raw)) {
+                $blocks[] = ['type' => 'html', 'html' => $raw];
             }
         }
+    }
+
+    private static function shouldPreserve(\DOMElement $el): bool
+    {
+        $tag = strtolower($el->tagName);
+
+        if ($tag === 'code') {
+            $parent = $el->parentNode;
+            if ($parent instanceof \DOMElement && in_array(strtolower($parent->tagName), ['p', 'li', 'span', 'a', 'em', 'strong'], true)) {
+                return false;
+            }
+
+            return true;
+        }
+
+        if (in_array($tag, self::PRESERVE_TAGS, true)) {
+            return true;
+        }
+
+        if (in_array($tag, ['div', 'section', 'aside', 'article'], true)) {
+            if ($el->hasAttribute('style')) {
+                return true;
+            }
+            $class = (string) $el->getAttribute('class');
+            if ($class !== '' && preg_match(self::PRESERVE_CLASS_RE, $class)) {
+                return true;
+            }
+            if ($el->getElementsByTagName('table')->length > 0
+                || $el->getElementsByTagName('pre')->length > 0
+                || $el->getElementsByTagName('iframe')->length > 0
+                || $el->getElementsByTagName('svg')->length > 0
+                || $el->getElementsByTagName('video')->length > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isSimpleImageFigure(\DOMElement $figure): bool
+    {
+        $imgs = 0;
+        $otherBlocks = 0;
+        foreach ($figure->childNodes as $child) {
+            if (! $child instanceof \DOMElement) {
+                continue;
+            }
+            $t = strtolower($child->tagName);
+            if ($t === 'img' || $t === 'picture' || $t === 'source') {
+                $imgs++;
+            } elseif ($t === 'figcaption') {
+                continue;
+            } elseif ($t === 'a' && $child->getElementsByTagName('img')->length > 0) {
+                $imgs++;
+            } else {
+                $otherBlocks++;
+            }
+        }
+
+        return $imgs >= 1 && $otherBlocks === 0;
+    }
+
+    private static function paragraphLooksRich(\DOMElement $p): bool
+    {
+        foreach (['table', 'pre', 'iframe', 'svg', 'video', 'figure'] as $tag) {
+            if ($p->getElementsByTagName($tag)->length > 0) {
+                return true;
+            }
+        }
+
+        return $p->hasAttribute('style') || $p->hasAttribute('class');
+    }
+
+    private static function listLooksRich(\DOMElement $list): bool
+    {
+        foreach (['table', 'pre', 'iframe', 'img', 'figure'] as $tag) {
+            if ($list->getElementsByTagName($tag)->length > 0) {
+                return true;
+            }
+        }
+
+        return $list->hasAttribute('class') || $list->hasAttribute('style');
+    }
+
+    private static function outerHtml(\DOMElement $el): string
+    {
+        return trim($el->ownerDocument?->saveHTML($el) ?? '');
     }
 
     private static function slug(string $text): string
@@ -194,8 +355,7 @@ final class ArticleHtmlToBlocks
             $html .= $el->ownerDocument?->saveHTML($child) ?? '';
         }
         $html = trim($html);
-        // Keep simple inline tags; strip block wrappers if any slipped in
-        $html = preg_replace('#</?(div|section|article|p)[^>]*>#i', '', $html) ?? $html;
+        $html = preg_replace('#</?(div|section|article)[^>]*>#i', '', $html) ?? $html;
 
         return trim($html);
     }

@@ -676,6 +676,12 @@ if (! function_exists('article_blocks_to_html')) {
                         : '';
                     $parts[] = '<figure>'.$img.'<figcaption>'.e($caption).'</figcaption></figure>';
                     break;
+                case 'html':
+                    $raw = trim((string) ($block['html'] ?? ''));
+                    if ($raw !== '') {
+                        $parts[] = $raw;
+                    }
+                    break;
                 default:
                     break;
             }

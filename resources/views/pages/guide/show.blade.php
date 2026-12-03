@@ -144,6 +144,13 @@
                                 </figure>
                                 @break
 
+                            @case('html')
+                                {{-- Table / figure CSS / code / infographic — giữ markup từ Connect --}}
+                                <div class="blog-html-block">
+                                    {!! $block['html'] ?? '' !!}
+                                </div>
+                                @break
+
                             @case('links')
                                 <div class="blog-inline-links">
                                     <p class="mb-2 text-base font-bold text-primary-800">{{ $block['title'] }}</p>
