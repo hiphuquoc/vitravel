@@ -13,12 +13,13 @@ bash scripts/dev-refresh.sh --skip-npm
 ## Production (VPS)
 
 ```bash
-bash scripts/deploy-docker.sh
+bash scripts/deploy-docker.sh              # mặc định KHÔNG npm build
 bash scripts/deploy-docker.sh --skip-pull
-bash scripts/deploy-docker.sh --skip-assets
+bash scripts/deploy-docker.sh --with-assets  # chỉ khi cần build trên VPS
 ```
 
-Luồng: `git pull main` → composer → npm build → migrate → cache → restart container (nếu có).
+Luồng mặc định: `git pull main` → composer → migrate → cache → restart container.  
+**Vite build ở máy local** (`bash scripts/dev-refresh.sh`) rồi commit/`public/build` lên trước khi deploy.
 
 ## Docker disk hygiene
 

@@ -5,6 +5,8 @@
 // Reference: hoptackinhdoanh.dev/resources/views/user/layouts/app.blade.php
 // ============================================================================
 
+@use 'sass:map';
+
 // Chỉ áp dụng hover khi thiết bị có chuột (tránh dính hover trên mobile/touch)
 @mixin hover-only {
     @media (hover: hover) and (pointer: fine) {
@@ -1315,29 +1317,29 @@ $admin-color-system: (
 // Mixin: Generate color variant styles
 @mixin admin-section-color-variant($color-name, $color-map) {
     &.adminSectionBox--#{$color-name} {
-        background: linear-gradient(135deg, #fff 0%, map-get($color-map, 'bg-end') 100%);
-        border-color: map-get($color-map, 'border');
-        box-shadow: 0 4px 20px map-get($color-map, 'shadow');
+        background: linear-gradient(135deg, #fff 0%, map.get($color-map, 'bg-end') 100%);
+        border-color: map.get($color-map, 'border');
+        box-shadow: 0 4px 20px map.get($color-map, 'shadow');
     }
 
     .adminSectionBox_header--#{$color-name} {
-        background: linear-gradient(135deg, map-get($color-map, 'bg-start') 0%, map-get($color-map, 'bg-end') 100%);
-        border-bottom-color: map-get($color-map, 'border');
+        background: linear-gradient(135deg, map.get($color-map, 'bg-start') 0%, map.get($color-map, 'bg-end') 100%);
+        border-bottom-color: map.get($color-map, 'border');
 
         .adminSectionBox_header_iconWrapper--#{$color-name} {
-            background: linear-gradient(135deg, map-get($color-map, 'icon-bg-start') 0%, map-get($color-map, 'icon-bg-end') 100%);
-            border-color: map-get($color-map, 'icon-border');
-            box-shadow: 0 4px 10px map-get($color-map, 'shadow');
+            background: linear-gradient(135deg, map.get($color-map, 'icon-bg-start') 0%, map.get($color-map, 'icon-bg-end') 100%);
+            border-color: map.get($color-map, 'icon-border');
+            box-shadow: 0 4px 10px map.get($color-map, 'shadow');
 
             svg {
-                color: map-get($color-map, 'icon-color');
+                color: map.get($color-map, 'icon-color');
             }
         }
     }
 
     .adminSectionBox_header_badge--#{$color-name} {
-        background: linear-gradient(135deg, map-get($color-map, 'base') 0%, map-get($color-map, 'dark') 100%);
-        box-shadow: 0 4px 12px map-get($color-map, 'badge-shadow');
+        background: linear-gradient(135deg, map.get($color-map, 'base') 0%, map.get($color-map, 'dark') 100%);
+        box-shadow: 0 4px 12px map.get($color-map, 'badge-shadow');
     }
 }
 
@@ -1552,8 +1554,8 @@ $admin-color-system: (
     // Generate badge color variants
     @each $color-name, $color-map in $admin-color-system {
         &--#{$color-name} {
-            background: linear-gradient(135deg, map-get($color-map, 'base') 0%, map-get($color-map, 'dark') 100%);
-            box-shadow: 0 4px 12px map-get($color-map, 'badge-shadow');
+            background: linear-gradient(135deg, map.get($color-map, 'base') 0%, map.get($color-map, 'dark') 100%);
+            box-shadow: 0 4px 12px map.get($color-map, 'badge-shadow');
         }
     }
 }
@@ -2081,27 +2083,27 @@ $admin-color-system: (
 
 // Color variants for headers
 @mixin header-color-variant($color-name, $color-map) {
-    background: linear-gradient(135deg, map-get($color-map, 'bg-start') 0%, map-get($color-map, 'bg-end') 100%);
-    border-bottom-color: map-get($color-map, 'border');
+    background: linear-gradient(135deg, map.get($color-map, 'bg-start') 0%, map.get($color-map, 'bg-end') 100%);
+    border-bottom-color: map.get($color-map, 'border');
 
     .companyManagementPage_section--tracked & {
         background: transparent;
-        border-bottom-color: map-get($color-map, 'border');
+        border-bottom-color: map.get($color-map, 'border');
     }
 
     &::before {
-        background: radial-gradient(circle, map-get($color-map, 'bg-end') 0%, transparent 70%);
+        background: radial-gradient(circle, map.get($color-map, 'bg-end') 0%, transparent 70%);
     }
 
     &::after {
-        background: radial-gradient(circle, map-get($color-map, 'bg-start') 0%, transparent 70%);
+        background: radial-gradient(circle, map.get($color-map, 'bg-start') 0%, transparent 70%);
     }
 }
 
 @mixin icon-wrapper-color-variant($color-name, $color-map) {
-    background: linear-gradient(135deg, map-get($color-map, 'icon-bg-start') 0%, map-get($color-map, 'icon-bg-end') 100%);
-    border-color: map-get($color-map, 'icon-border');
-    box-shadow: 0 4px 10px map-get($color-map, 'shadow');
+    background: linear-gradient(135deg, map.get($color-map, 'icon-bg-start') 0%, map.get($color-map, 'icon-bg-end') 100%);
+    border-color: map.get($color-map, 'icon-border');
+    box-shadow: 0 4px 10px map.get($color-map, 'shadow');
 
     &::after {
         background: inherit;
@@ -2109,24 +2111,24 @@ $admin-color-system: (
     }
 
     svg {
-        color: map-get($color-map, 'icon-color');
+        color: map.get($color-map, 'icon-color');
     }
 }
 
 .companyManagementPage_section_header--profile {
-    @include header-color-variant('primary', map-get($admin-color-system, 'primary'));
+    @include header-color-variant('primary', map.get($admin-color-system, 'primary'));
 }
 
 .companyManagementPage_section_header_iconWrapper--profile {
-    @include icon-wrapper-color-variant('primary', map-get($admin-color-system, 'primary'));
+    @include icon-wrapper-color-variant('primary', map.get($admin-color-system, 'primary'));
 }
 
 .companyManagementPage_section_header--changePassword {
-    @include header-color-variant('success', map-get($admin-color-system, 'success'));
+    @include header-color-variant('success', map.get($admin-color-system, 'success'));
 }
 
 .companyManagementPage_section_header_iconWrapper--changePassword {
-    @include icon-wrapper-color-variant('success', map-get($admin-color-system, 'success'));
+    @include icon-wrapper-color-variant('success', map.get($admin-color-system, 'success'));
 }
 
 // Admin Account Page Styles
@@ -3243,19 +3245,19 @@ $admin-color-system: (
 
 // Color variants for headers
 .companyManagementPage_section_header--referee {
-    @include header-color-variant('primary', map-get($admin-color-system, 'primary'));
+    @include header-color-variant('primary', map.get($admin-color-system, 'primary'));
 }
 
 .companyManagementPage_section_header_iconWrapper--referee {
-    @include icon-wrapper-color-variant('primary', map-get($admin-color-system, 'primary'));
+    @include icon-wrapper-color-variant('primary', map.get($admin-color-system, 'primary'));
 }
 
 .companyManagementPage_section_header--trainer {
-    @include header-color-variant('info', map-get($admin-color-system, 'info'));
+    @include header-color-variant('info', map.get($admin-color-system, 'info'));
 }
 
 .companyManagementPage_section_header_iconWrapper--trainer {
-    @include icon-wrapper-color-variant('info', map-get($admin-color-system, 'info'));
+    @include icon-wrapper-color-variant('info', map.get($admin-color-system, 'info'));
 }
 
 // ============================================================================
@@ -3925,43 +3927,43 @@ $admin-color-system: (
 
 // Color variants for headers
 .companyManagementPage_section_header--document {
-    @include header-color-variant('purple', map-get($admin-color-system, 'purple'));
+    @include header-color-variant('purple', map.get($admin-color-system, 'purple'));
 }
 
 .companyManagementPage_section_header_iconWrapper--document {
-    @include icon-wrapper-color-variant('purple', map-get($admin-color-system, 'purple'));
+    @include icon-wrapper-color-variant('purple', map.get($admin-color-system, 'purple'));
 }
 
 .companyManagementPage_section_header--page {
-    @include header-color-variant('cyan', map-get($admin-color-system, 'cyan'));
+    @include header-color-variant('cyan', map.get($admin-color-system, 'cyan'));
 }
 
 .companyManagementPage_section_header_iconWrapper--page {
-    @include icon-wrapper-color-variant('cyan', map-get($admin-color-system, 'cyan'));
+    @include icon-wrapper-color-variant('cyan', map.get($admin-color-system, 'cyan'));
 }
 
 .companyManagementPage_section_header--categoryBlog {
-    @include header-color-variant('warning', map-get($admin-color-system, 'warning'));
+    @include header-color-variant('warning', map.get($admin-color-system, 'warning'));
 }
 
 .companyManagementPage_section_header_iconWrapper--categoryBlog {
-    @include icon-wrapper-color-variant('warning', map-get($admin-color-system, 'warning'));
+    @include icon-wrapper-color-variant('warning', map.get($admin-color-system, 'warning'));
 }
 
 .companyManagementPage_section_header--redirect {
-    @include header-color-variant('warning', map-get($admin-color-system, 'warning'));
+    @include header-color-variant('warning', map.get($admin-color-system, 'warning'));
 }
 
 .companyManagementPage_section_header_iconWrapper--redirect {
-    @include icon-wrapper-color-variant('warning', map-get($admin-color-system, 'warning'));
+    @include icon-wrapper-color-variant('warning', map.get($admin-color-system, 'warning'));
 }
 
 .companyManagementPage_section_header--blog {
-    @include header-color-variant('success', map-get($admin-color-system, 'success'));
+    @include header-color-variant('success', map.get($admin-color-system, 'success'));
 }
 
 .companyManagementPage_section_header_iconWrapper--blog {
-    @include icon-wrapper-color-variant('success', map-get($admin-color-system, 'success'));
+    @include icon-wrapper-color-variant('success', map.get($admin-color-system, 'success'));
 }
 
 // ============================================================================
@@ -5222,11 +5224,11 @@ $admin-color-system: (
 
 // Color variant for image header
 .companyManagementPage_section_header--image {
-    @include header-color-variant('info', map-get($admin-color-system, 'info'));
+    @include header-color-variant('info', map.get($admin-color-system, 'info'));
 }
 
 .companyManagementPage_section_header_iconWrapper--image {
-    @include icon-wrapper-color-variant('info', map-get($admin-color-system, 'info'));
+    @include icon-wrapper-color-variant('info', map.get($admin-color-system, 'info'));
 }
 
 // ============================================================================

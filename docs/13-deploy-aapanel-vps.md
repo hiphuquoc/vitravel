@@ -12,12 +12,13 @@ cd /www/wwwroot/vitravel.net   # hoặc path repo thật
 bash scripts/deploy-docker.sh
 ```
 
-Tuỳ chọn: `--skip-pull` / `--skip-assets`. Chi tiết: [`scripts/README.md`](../scripts/README.md).
+Mặc định **không** `npm run build` trên VPS — build Vite ở máy local rồi upcode `public/build`.  
+Tuỳ chọn: `--skip-pull` / `--with-assets`. Chi tiết: [`scripts/README.md`](../scripts/README.md).
 
 Máy dev (tránh rebuild Docker image mỗi lần đổi CSS/JS):
 
 ```bash
-bash scripts/dev-refresh.sh
+bash scripts/dev-refresh.sh   # npm build + clear cache — chạy trước khi push
 ```
 
 **Build Cache Docker:** nếu host từng `docker compose build` (kể cả `--no-cache`), sau build phải `docker image prune -f` **và** `docker builder prune -af` — xem `/home/dev/projects/server/DOCKER-DISK-HYGIENE.md`.

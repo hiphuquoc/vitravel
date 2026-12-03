@@ -6,9 +6,12 @@
 #    Nếu sau này thêm build image: BẮT BUỘC image prune + builder prune.)
 #
 # Dùng trên server:
-#   bash scripts/deploy-docker.sh
+#   bash scripts/deploy-docker.sh              # mặc định KHÔNG npm build (build local rồi commit/upcode)
 #   bash scripts/deploy-docker.sh --skip-pull
-#   bash scripts/deploy-docker.sh --skip-assets
+#   bash scripts/deploy-docker.sh --with-assets  # chỉ khi cần build Vite trên VPS
+#
+# Dev local (build trước khi push):
+#   bash scripts/dev-refresh.sh
 #
 # Biến môi trường tùy chọn:
 #   PHP_BIN / COMPOSER_BIN
@@ -27,14 +30,16 @@ COMPOSER_BIN="${COMPOSER_BIN:-composer}"
 CONTAINER_NAME="${CONTAINER_NAME:-vitravel-web}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 SKIP_PULL=0
-SKIP_ASSETS=0
+# Mặc định skip assets — Vite build ở máy local rồi upcode (public/build).
+SKIP_ASSETS=1
 
 for arg in "$@"; do
   case "$arg" in
     --skip-pull) SKIP_PULL=1 ;;
     --skip-assets) SKIP_ASSETS=1 ;;
+    --with-assets) SKIP_ASSETS=0 ;;
     -h|--help)
-      sed -n '2,22p' "$0"
+      sed -n '2,24p' "$0"
       exit 0
       ;;
     *)
@@ -197,7 +202,11 @@ if [[ "$SKIP_PULL" -eq 0 ]]; then
   if [[ "$before" != "$after" ]]; then
     log "Re-exec deploy script ở commit $after"
     reexec_args=(--skip-pull)
-    [[ "$SKIP_ASSETS" -eq 1 ]] && reexec_args+=(--skip-assets)
+    if [[ "$SKIP_ASSETS" -eq 1 ]]; then
+      reexec_args+=(--skip-assets)
+    else
+      reexec_args+=(--with-assets)
+    fi
     exec bash "$SCRIPT_PATH" "${reexec_args[@]}"
   fi
 fi
