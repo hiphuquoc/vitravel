@@ -464,7 +464,7 @@ Chrome dùng chung: `App\Support\ListingChrome` → `partials/listing-catalog.bl
 | Chi tiết tour/cruise | `x-tour.detail` | `.detail-*`, `.detail-sidebar__*`, `.cabin-card__body`, `.price-table*` (bảng giá dưới Tổng quan), `.detail-gallery*` (cover-only khi ít/không ảnh) |
 | Chi tiết dịch vụ | `x-service.detail` | Cùng chrome tour + `x-shared.detail-content` (`.detail-content`) |
 | Blog listing | `guide/index` | `.blog-layout`, `.blog-toolbar`, `.blog-seo`, `.page-follow` |
-| Blog chi tiết | `guide/show` | `x-shared.detail-gallery` (cover + gallery + ảnh trong bài), `.prose-travel` (+ table/figure/code), `.blog-html-block`, `.blog-figure`, `.blog-share-bar`, `.comment-*`, `.article-toc*` |
+| Blog chi tiết | `guide/show` | Gallery + head ngoài; `.blog-panel` gom TOC+prose+share; panel riêng cho bình luận; sidebar 1 card |
 | Blog sidebar | `x-blog.sidebar` | `.blog-sidebar__card` / `__title` / `__nav-link` / `__tag` |
 | Blog TOC | `x-blog.toc` | Mục lục clean: card trắng, list thụt H3, active viền trái; FAB tối giản + drawer — không sticky sidebar |
 | Liên hệ | `contact.blade.php` | `.contact-page`, `.contact-layout`, `.office-card__*` |

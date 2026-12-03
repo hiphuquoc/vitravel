@@ -54,6 +54,9 @@
             :aria-expanded="open"
             aria-controls="article-toc-panel"
         >
+            <span class="article-toc__toggle-icon" aria-hidden="true">
+                <x-icon name="list" class="size-[1.05rem]" />
+            </span>
             <span class="article-toc__toggle-title">Mục lục</span>
             <span class="article-toc__toggle-meta">{{ $count }} mục</span>
             <span class="article-toc__chevron" :class="open && 'is-open'" aria-hidden="true">
@@ -69,7 +72,7 @@
             role="region"
             aria-label="Danh sách mục"
         >
-            <ol class="article-toc__list">
+            <ol class="article-toc__list vt-scrollbar">
                 @foreach ($flat as $entry)
                     <li @class([
                         'article-toc__item',
@@ -131,9 +134,17 @@
             @click.stop
         >
             <header class="article-toc-drawer__head">
-                <div class="min-w-0">
-                    <p class="article-toc-drawer__title">Mục lục</p>
-                    <p class="article-toc-drawer__subtitle" x-text="activeLabel || '{{ $count }} mục'"></p>
+                <div class="article-toc-drawer__head-main">
+                    <span class="article-toc__toggle-icon" aria-hidden="true">
+                        <x-icon name="list" class="size-[1.05rem]" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="article-toc-drawer__title">Mục lục</p>
+                        <p class="article-toc-drawer__subtitle">
+                            <span class="article-toc__toggle-meta">{{ $count }} mục</span>
+                            <span x-show="activeLabel" x-cloak> · <span x-text="activeLabel"></span></span>
+                        </p>
+                    </div>
                 </div>
                 <button
                     type="button"

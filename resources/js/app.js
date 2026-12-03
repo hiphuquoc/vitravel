@@ -727,6 +727,28 @@ Alpine.data('quickInquiry', (opts = {}) => ({
 }));
 
 /**
+ * Blog comments — danh sách compact, form mở modal.
+ */
+Alpine.data('blogComments', (opts = {}) => ({
+    open: Boolean(opts.openOnLoad),
+    init() {
+        if (this.open) {
+            document.documentElement.style.overflow = 'hidden';
+            this.$nextTick(() => this.$refs.firstInput?.focus());
+        }
+    },
+    openModal() {
+        this.open = true;
+        document.documentElement.style.overflow = 'hidden';
+        this.$nextTick(() => this.$refs.firstInput?.focus());
+    },
+    closeModal() {
+        this.open = false;
+        document.documentElement.style.overflow = '';
+    },
+}));
+
+/**
  * Listing grid — skeleton → fetch HTML (tours/cruises filter + featured + related).
  * opts: {
  *   endpoint: string,
