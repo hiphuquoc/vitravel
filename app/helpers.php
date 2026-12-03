@@ -551,6 +551,65 @@ if (! function_exists('blog_rich_text')) {
     }
 }
 
+if (! function_exists('blog_html_block')) {
+    /**
+     * Chuẩn hoá HTML khối từ Connect: bọc table tràn ngang, ảnh không bị ép chiều cao.
+     */
+    function blog_html_block(?string $html): string
+    {
+        $html = trim((string) $html);
+        if ($html === '') {
+            return '';
+        }
+
+        // Bỏ height cố định / style height gây bóp ảnh trong body HTML.
+        $html = (string) preg_replace(
+            '/\s(height|width)\s*=\s*(["\'])\s*\d+\s*(px)?\s*\2/i',
+            '',
+            $html
+        );
+        $html = (string) preg_replace_callback(
+            '/style\s*=\s*(["\'])(.*?)\1/is',
+            static function (array $m): string {
+                $style = (string) $m[2];
+                $style = preg_replace('/(?:^|;)\s*(?:height|max-height|min-height)\s*:[^;]+/i', '', $style) ?? $style;
+                $style = trim($style, " \t\n\r\0\x0B;");
+
+                return $style === '' ? '' : 'style='.$m[1].$style.$m[1];
+            },
+            $html
+        );
+
+        // Bọc <table> chưa nằm trong scroll wrapper.
+        if (stripos($html, '<table') !== false && stripos($html, 'blog-table-wrap') === false) {
+            $html = (string) preg_replace(
+                '/(<table\b[^>]*>.*?<\/table>)/is',
+                '<div class="blog-table-wrap">$1</div>',
+                $html
+            );
+        }
+
+        // Lazy-load ảnh trong HTML block (first-view gallery đã cover LCP).
+        $html = (string) preg_replace_callback(
+            '/<img\b([^>]*)>/i',
+            static function (array $m): string {
+                $attrs = $m[1];
+                if (! preg_match('/\bloading\s*=/i', $attrs)) {
+                    $attrs .= ' loading="lazy"';
+                }
+                if (! preg_match('/\bdecoding\s*=/i', $attrs)) {
+                    $attrs .= ' decoding="async"';
+                }
+
+                return '<img'.$attrs.'>';
+            },
+            $html
+        );
+
+        return $html;
+    }
+}
+
 if (! function_exists('rich_body_html')) {
     /**
      * Sanitize block-level HTML for public detail bodies (itinerary day, etc.).

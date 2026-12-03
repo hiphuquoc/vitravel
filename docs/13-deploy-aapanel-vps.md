@@ -3,6 +3,25 @@
 > Mục tiêu: **một** Laravel (nhiều domain public) + **Admin Next.js trên host riêng** (`admin.vitravel.net` / `.dev`).  
 > Chi tiết tenancy / seed: [`11-multi-project-architecture.md`](11-multi-project-architecture.md).
 
+## Deploy nhanh (khuyến nghị)
+
+Trên VPS (aaPanel hoặc Docker volume-mount):
+
+```bash
+cd /www/wwwroot/vitravel.net   # hoặc path repo thật
+bash scripts/deploy-docker.sh
+```
+
+Tuỳ chọn: `--skip-pull` / `--skip-assets`. Chi tiết: [`scripts/README.md`](../scripts/README.md).
+
+Máy dev (tránh rebuild Docker image mỗi lần đổi CSS/JS):
+
+```bash
+bash scripts/dev-refresh.sh
+```
+
+**Build Cache Docker:** nếu host từng `docker compose build` (kể cả `--no-cache`), sau build phải `docker image prune -f` **và** `docker builder prune -af` — xem `/home/dev/projects/server/DOCKER-DISK-HYGIENE.md`.
+
 ---
 
 ## 0. Kiến trúc trên server

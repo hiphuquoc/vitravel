@@ -4053,19 +4053,153 @@ class ViewDataService
                 'q' => apply_site_brand($faq->question),
                 'a' => apply_site_brand($faq->answer),
             ])->values()->all(),
-            'gallery' => $article->mediaAttachments
-                ->where('role', 'gallery')
-                ->take(8)
-                ->map(fn ($a) => media_payload($a->media, 'card'))
-                ->filter(fn (array $p) => filled($p['src'] ?? null))
-                ->values()
-                ->all(),
-            'galleryCount' => max(
-                1,
-                $article->mediaAttachments->where('role', 'gallery')->count()
-                    ?: ($article->coverMedia() ? 1 : 4)
-            ),
+            ...$this->mapArticleGalleryPayload($article, is_array($content) ? $content : []),
         ];
+    }
+
+    /**
+     * Gallery bài viết: cover attachments + ảnh trong body (dedupe) cho hero / lightbox.
+     *
+     * @param  list<array<string, mixed>>  $content
+     * @return array{gallery: list<array<string, mixed>>, galleryCount: int}
+     */
+    protected function mapArticleGalleryPayload(Article $article, array $content): array
+    {
+        if (! $article->relationLoaded('mediaAttachments')) {
+            $article->load('mediaAttachments.media');
+        }
+
+        $attached = $article->mediaAttachments
+            ->where('role', 'gallery')
+            ->sortBy('sort')
+            ->map(function ($a) {
+                $card = media_payload($a->media, 'card');
+                if (! filled($card['src'] ?? null)) {
+                    return null;
+                }
+                $thumb = media_payload($a->media, 'thumb');
+                $full = media_payload($a->media, 'lg');
+
+                return array_merge($card, [
+                    'thumb' => $thumb['src'] ?? $card['src'],
+                    'thumbSrcset' => $thumb['srcset'] ?? ($card['srcset'] ?? null),
+                    'full' => $full['src'] ?? $card['src'],
+                    'fullSrcset' => $full['srcset'] ?? ($card['srcset'] ?? null),
+                    'type' => 'image',
+                    'title' => filled($a->caption) ? (string) $a->caption : (string) ($a->media?->alt ?? ''),
+                    'caption' => $a->caption,
+                ]);
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        $fromContent = $this->extractArticleContentImages($content);
+        $gallery = $this->mergeArticleGalleryItems($attached, $fromContent);
+        $cover = $article->coverUrl('lg') ?: $article->coverUrl('card');
+        $count = count($gallery) + (filled($cover) ? 1 : 0);
+
+        return [
+            'gallery' => $gallery,
+            'galleryCount' => max($count, filled($cover) ? 1 : 0),
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $content
+     * @return list<array<string, mixed>>
+     */
+    protected function extractArticleContentImages(array $content): array
+    {
+        $out = [];
+        $seen = [];
+
+        $push = function (string $url, ?string $caption = null) use (&$out, &$seen): void {
+            $url = trim($url);
+            if ($url === '' || str_starts_with($url, 'data:')) {
+                return;
+            }
+            $key = $this->normalizeStayGalleryUrl($url);
+            if ($key === '' || isset($seen[$key])) {
+                return;
+            }
+            $seen[$key] = true;
+            $caption = filled($caption) ? trim((string) $caption) : null;
+            $out[] = [
+                'src' => $url,
+                'srcset' => null,
+                'thumb' => $url,
+                'thumbSrcset' => null,
+                'full' => $url,
+                'fullSrcset' => null,
+                'type' => 'image',
+                'title' => $caption,
+                'caption' => $caption,
+            ];
+        };
+
+        foreach ($content as $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            $type = (string) ($block['type'] ?? '');
+            if ($type === 'image') {
+                $push((string) ($block['src'] ?? ''), isset($block['caption']) ? (string) $block['caption'] : null);
+
+                continue;
+            }
+            if ($type !== 'html') {
+                continue;
+            }
+            $html = (string) ($block['html'] ?? '');
+            if ($html === '' || ! str_contains($html, '<img')) {
+                continue;
+            }
+            if (! preg_match_all('/<img\b[^>]*>/i', $html, $imgTags)) {
+                continue;
+            }
+            foreach ($imgTags[0] as $tag) {
+                $src = '';
+                if (preg_match('/\bsrc\s*=\s*(["\'])(.*?)\1/i', $tag, $m)) {
+                    $src = html_entity_decode($m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                }
+                $caption = null;
+                if (preg_match('/\balt\s*=\s*(["\'])(.*?)\1/i', $tag, $m)) {
+                    $caption = html_entity_decode($m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                }
+                $push($src, $caption);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $primary
+     * @param  list<array<string, mixed>>  $extra
+     * @return list<array<string, mixed>>
+     */
+    protected function mergeArticleGalleryItems(array $primary, array $extra): array
+    {
+        $out = [];
+        $seen = [];
+        foreach (array_merge($primary, $extra) as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $url = (string) ($item['full'] ?? $item['src'] ?? '');
+            if ($url === '') {
+                continue;
+            }
+            $key = $this->normalizeStayGalleryUrl($url);
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = $item;
+        }
+
+        return $out;
     }
 
     protected function formatDuration(int $days, int $nights): string
@@ -4377,6 +4511,35 @@ class ViewDataService
             }
 
             $payload = $this->mapPackage($package, $package->isCruise());
+
+            return [
+                'title' => (string) ($payload['title'] ?? ''),
+                'coverSrc' => $payload['imageDetail'] ?? ($payload['image'] ?? null),
+                'coverSrcset' => $payload['imageDetailSrcset'] ?? ($payload['imageSrcset'] ?? null),
+                'gallery' => is_array($payload['gallery'] ?? null) ? $payload['gallery'] : [],
+            ];
+        }
+
+        if ($entity === 'article') {
+            $article = Article::query()
+                ->published()
+                ->with([
+                    'mediaAttachments.media',
+                    'translations',
+                    'seoEntry.translations',
+                    'blogCategory.translations',
+                    'blogCategory.country.translations',
+                    'country.translations',
+                    'faqs',
+                    'contentTypeTags',
+                ])
+                ->find($id);
+
+            if (! $article) {
+                return null;
+            }
+
+            $payload = $this->mapArticle($article);
 
             return [
                 'title' => (string) ($payload['title'] ?? ''),

@@ -17,72 +17,29 @@
 @endphp
 
 @section('content')
-    <div class="container-site blog-page-intro">
-        <x-layout.breadcrumb :items="array_filter([
-            ['label' => 'Cẩm nang du lịch', 'url' => locale_route('guide.index')],
-            filled($article['countrySlug'] ?? '')
-                ? ['label' => 'Cẩm nang ' . $article['country'], 'url' => locale_route('guide.country', ['country' => $article['countrySlug']])]
-                : null,
-            ['label' => $article['category']],
-        ])" class="breadcrumb--page" />
-
-        @php
-            $coverSrc = $article['imageDetail'] ?? $article['image'] ?? null;
-            $coverSrcset = $article['imageDetailSrcset'] ?? $article['imageSrcset'] ?? null;
-            $gallery = collect($article['gallery'] ?? [])
-                ->filter(fn ($t) => filled($t['src'] ?? null))
-                ->values();
-            $coverPath = $coverSrc ? (parse_url($coverSrc, PHP_URL_PATH) ?: $coverSrc) : '';
-            $thumbs = $gallery
-                ->reject(function ($t) use ($coverPath) {
-                    if ($coverPath === '') {
-                        return false;
-                    }
-                    $path = parse_url($t['src'], PHP_URL_PATH) ?: $t['src'];
-
-                    return $path === $coverPath;
-                })
-                ->take(4)
-                ->values();
-        @endphp
-        <div @class(['blog-article-gallery', 'blog-article-gallery--coverOnly' => $thumbs->isEmpty()])>
-            @if ($coverSrc)
-                <x-img
-                    :src="$coverSrc"
-                    :srcset="$coverSrcset"
-                    preset="detail"
-                    :alt="$article['title']"
-                    loading="eager"
-                    fetchpriority="high"
-                    class="h-64 w-full rounded-2xl object-cover sm:h-80"
-                />
-            @else
-                <x-ph class="h-64 w-full rounded-2xl sm:h-80" :label="'Ảnh: ' . $article['title']" icon-class="size-12" />
-            @endif
-            @if ($thumbs->isNotEmpty())
-                <div class="detail-gallery__thumbs" data-count="{{ $thumbs->count() }}">
-                    @foreach ($thumbs as $i => $thumb)
-                        <div class="relative overflow-hidden rounded-xl">
-                            <div class="relative aspect-[4/3] lg:aspect-auto lg:h-full lg:min-h-[90px]">
-                                <x-img
-                                    :src="$thumb['src']"
-                                    :srcset="$thumb['srcset'] ?? null"
-                                    preset="gallery"
-                                    :alt="$article['title']"
-                                    class="absolute inset-0 h-full w-full object-cover"
-                                />
-                                @if ($i === $thumbs->count() - 1 && ($article['galleryCount'] ?? 0) > $thumbs->count() + (int) (bool) $coverSrc)
-                                    <span class="absolute inset-0 flex items-center justify-center bg-ink/50 text-sm font-bold text-white">
-                                        +{{ ($article['galleryCount'] ?? 0) - $thumbs->count() - (int) (bool) $coverSrc }}
-                                    </span>
-                                @endif
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
+    <div class="blog-page-intro">
+        <div class="container-site">
+            <x-layout.breadcrumb :items="array_filter([
+                ['label' => 'Cẩm nang du lịch', 'url' => locale_route('guide.index')],
+                filled($article['countrySlug'] ?? '')
+                    ? ['label' => 'Cẩm nang ' . $article['country'], 'url' => locale_route('guide.country', ['country' => $article['countrySlug']])]
+                    : null,
+                ['label' => $article['category']],
+            ])" class="breadcrumb--page" />
         </div>
 
+        <x-shared.detail-gallery
+            :title="$article['title']"
+            :cover-src="$article['imageDetail'] ?? $article['image'] ?? null"
+            :cover-srcset="$article['imageDetailSrcset'] ?? $article['imageSrcset'] ?? null"
+            :gallery="$article['gallery'] ?? []"
+            :gallery-count="$article['galleryCount'] ?? 0"
+            :show-title-card="false"
+            entity-type="article"
+            :entity-id="$article['id'] ?? null"
+        />
+
+        <div class="container-site">
         <p class="blog-article-meta">
             <span class="inline-flex items-center gap-1.5"><x-icon name="calendar" class="size-3.5" /> Đăng ngày {{ $article['publishedAt'] }}</span>
             <span class="inline-flex items-center gap-1.5"><x-icon name="clock" class="size-3.5" /> Cập nhật {{ $article['updatedAt'] }}</span>
@@ -127,16 +84,19 @@
                                 @break
 
                             @case('image')
-                                <figure class="site-mt-lg">
+                                <figure class="blog-figure">
                                     @if (! empty($block['src']))
                                         <img
                                             src="{{ $block['src'] }}"
-                                            alt="{{ $block['caption'] ?? '' }}"
-                                            class="h-64 w-full rounded-2xl object-cover"
+                                            alt="{{ $block['caption'] ?? $article['title'] }}"
+                                            class="blog-figure__img"
                                             loading="lazy"
+                                            decoding="async"
+                                            width="1200"
+                                            height="800"
                                         />
                                     @else
-                                        <x-ph class="h-64 w-full rounded-2xl" :label="$block['caption'] ?? null" icon-class="size-10" />
+                                        <x-ph class="aspect-[3/2] w-full" :label="$block['caption'] ?? null" icon-class="size-10" />
                                     @endif
                                     @if (! empty($block['caption']))
                                         <figcaption>{{ $block['caption'] }}</figcaption>
@@ -147,7 +107,7 @@
                             @case('html')
                                 {{-- Table / figure CSS / code / infographic — giữ markup từ Connect --}}
                                 <div class="blog-html-block">
-                                    {!! $block['html'] ?? '' !!}
+                                    {!! blog_html_block($block['html'] ?? '') !!}
                                 </div>
                                 @break
 
@@ -266,6 +226,7 @@
 
             <x-blog.sidebar :categories="$categories" :keywords="$keywords"
                 :active-category="$article['categorySlug']" :content-tags="[]" />
+        </div>
         </div>
     </div>
 

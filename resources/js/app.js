@@ -541,12 +541,21 @@ const mediaLightboxFactory = (input = []) => {
             this.disableGalleryScrollLoad();
             document.body.classList.remove('stay-room-lock');
         },
+        preloadViewerNeighbors(idx) {
+            const indexes = [idx - 1, idx + 1, idx + 2];
+            indexes.forEach((i) => {
+                if (i < 0 || i >= this.items.length) return;
+                const src = this.items[i]?.full || this.items[i]?.src;
+                if (! src) return;
+                const img = new Image();
+                img.decoding = 'async';
+                img.src = src;
+            });
+        },
         openViewer(index) {
-            if (window.innerWidth <= 768) {
-                return;
-            }
             this.viewerActive = Number.isInteger(index) ? index : 0;
             this.active = this.viewerActive;
+            this.preloadViewerNeighbors(this.viewerActive);
             this.maybePrefetchFromViewer(this.viewerActive);
         },
         closeViewer() {
@@ -556,12 +565,14 @@ const mediaLightboxFactory = (input = []) => {
         selectViewer(idx) {
             this.viewerActive = idx;
             this.active = idx;
+            this.preloadViewerNeighbors(idx);
             this.maybePrefetchFromViewer(idx);
         },
         prev() {
             if (! this.items.length) return;
             this.viewerActive = (this.viewerActive - 1 + this.items.length) % this.items.length;
             this.active = this.viewerActive;
+            this.preloadViewerNeighbors(this.viewerActive);
             this.maybePrefetchFromViewer(this.viewerActive);
         },
         next() {
@@ -572,6 +583,7 @@ const mediaLightboxFactory = (input = []) => {
                     if (this.viewerActive < this.items.length - 1) {
                         this.viewerActive += 1;
                         this.active = this.viewerActive;
+                        this.preloadViewerNeighbors(this.viewerActive);
                         this.maybePrefetchFromViewer(this.viewerActive);
                     }
                 });
@@ -580,6 +592,7 @@ const mediaLightboxFactory = (input = []) => {
             }
             this.viewerActive = (this.viewerActive + 1) % this.items.length;
             this.active = this.viewerActive;
+            this.preloadViewerNeighbors(this.viewerActive);
             this.maybePrefetchFromViewer(this.viewerActive);
         },
     };
