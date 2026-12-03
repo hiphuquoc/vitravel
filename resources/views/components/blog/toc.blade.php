@@ -103,7 +103,7 @@
         aria-label="Mở mục lục"
         title="Mục lục"
     >
-        <x-icon name="list" class="article-toc-fab__icon" />
+        <x-icon name="list" class="article-toc-fab__icon size-5" />
         <span class="article-toc-fab__label">Mục lục</span>
     </button>
 
@@ -113,7 +113,7 @@
         x-show="drawer"
         role="dialog"
         aria-modal="true"
-        aria-label="Mục lục bài viết"
+        aria-labelledby="article-toc-drawer-title"
     >
         <div
             class="article-toc-drawer__backdrop"
@@ -133,18 +133,14 @@
             x-transition:leave-end="translate-x-full"
             @click.stop
         >
+            {{-- Header 1 hàng: tiêu đề + số mục + đóng — không nhét tên mục đang đọc --}}
             <header class="article-toc-drawer__head">
                 <div class="article-toc-drawer__head-main">
-                    <span class="article-toc__toggle-icon" aria-hidden="true">
-                        <x-icon name="list" class="size-[1.05rem]" />
+                    <span class="article-toc-drawer__icon" aria-hidden="true">
+                        <x-icon name="list" class="size-5" />
                     </span>
-                    <div class="min-w-0">
-                        <p class="article-toc-drawer__title">Mục lục</p>
-                        <p class="article-toc-drawer__subtitle">
-                            <span class="article-toc__toggle-meta">{{ $count }} mục</span>
-                            <span x-show="activeLabel" x-cloak> · <span x-text="activeLabel"></span></span>
-                        </p>
-                    </div>
+                    <h2 id="article-toc-drawer-title" class="article-toc-drawer__title">Mục lục</h2>
+                    <span class="article-toc-drawer__count">{{ $count }}</span>
                 </div>
                 <button
                     type="button"
@@ -156,26 +152,26 @@
                 </button>
             </header>
 
-            <div class="article-toc-drawer__body vt-scrollbar" x-ref="drawerList">
-                <ol class="article-toc__list article-toc__list--drawer">
+            <nav class="article-toc-drawer__body vt-scrollbar" x-ref="drawerList" aria-label="Danh sách mục">
+                <ol class="article-toc-drawer__list">
                     @foreach ($flat as $entry)
                         <li @class([
-                            'article-toc__item',
-                            'article-toc__item--sub' => $entry['level'] === 3,
+                            'article-toc-drawer__item',
+                            'article-toc-drawer__item--sub' => $entry['level'] === 3,
                         ])>
                             <a
                                 href="#{{ $entry['id'] }}"
-                                class="article-toc__link"
+                                class="article-toc-drawer__link"
                                 :class="active === '{{ $entry['id'] }}' && 'is-active'"
                                 data-toc-id="{{ $entry['id'] }}"
                                 @click.prevent="goTo('{{ $entry['id'] }}')"
                             >
-                                {{ $entry['text'] }}
+                                <span class="article-toc-drawer__link-text">{{ $entry['text'] }}</span>
                             </a>
                         </li>
                     @endforeach
                 </ol>
-            </div>
+            </nav>
         </div>
     </div>
 </div>

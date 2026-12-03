@@ -464,9 +464,9 @@ Chrome dùng chung: `App\Support\ListingChrome` → `partials/listing-catalog.bl
 | Chi tiết tour/cruise | `x-tour.detail` | `.detail-*`, `.detail-sidebar__*`, `.cabin-card__body`, `.price-table*` (bảng giá dưới Tổng quan), `.detail-gallery*` (cover-only khi ít/không ảnh) |
 | Chi tiết dịch vụ | `x-service.detail` | Cùng chrome tour + `x-shared.detail-content` (`.detail-content`) |
 | Blog listing | `guide/index` | `.blog-layout`, `.blog-toolbar`, `.blog-seo`, `.page-follow` |
-| Blog chi tiết | `guide/show` | Gallery + head ngoài; `.blog-panel` gom TOC+prose+share; panel riêng cho bình luận; sidebar 1 card |
-| Blog sidebar | `x-blog.sidebar` | `.blog-sidebar__card` / `__title` / `__nav-link` / `__tag` |
-| Blog TOC | `x-blog.toc` | Mục lục clean: card trắng, list thụt H3, active viền trái; FAB tối giản + drawer — không sticky sidebar |
+| Blog chi tiết | `guide/show` | Gallery + head ngoài; **panel TOC riêng** (`.blog-panel--toc`) + panel bài (`.blog-panel--article` prose + share-only footer, **không** border-top / rating / CTA bình luận); panel bình luận riêng (CTA mở modal); ≤768 bỏ chrome box (border/shadow/radius) |
+| Blog sidebar | `x-blog.sidebar` | `.blog-sidebar__card` / `__title` / `__nav-link` / `__tag` — ≤768 cũng unbox |
+| Blog TOC | `x-blog.toc` | Panel riêng + FAB; drawer: header 1 hàng (icon/title/count/đóng), list riêng `.article-toc-drawer__*` — không nhét active label vào head |
 | Liên hệ | `contact.blade.php` | `.contact-page`, `.contact-layout`, `.office-card__*` |
 | Tour riêng | `customize-tour.blade.php` | `.customize-form`, `.form-section__*`, `.form-grid`, `.form-pills` |
 | Form controls | `x-form.stepper`, `x-form.checkbox-pill`, `x-form.check` | `.form-stepper__*`, `.form-pill__label`, `.vt-check*` |
@@ -516,7 +516,7 @@ Utility chung: `.page-follow` (margin-top section phụ), `.form-success` (trạ
 | `BlogSidebar` | "Categorie del blog" (list scroll) + "Filtra articoli" (tag button) + "Mots-clés populaires" (tag cloud) | Blog Listing, Blog Article |
 | `ArticleTOC` | `x-blog.toc` — mục lục đầu bài (đóng/mở), FAB trái dưới + drawer khi scroll qua TOC | Blog Article |
 | `InlineRelatedLinksBox` | Box "Vedi di più:" chèn giữa nội dung bài | Blog Article |
-| `ArticleRatingAndShare` | Rating cuối bài + nút share social | Blog Article |
+| `ArticleShareBar` | Footer bài: chỉ nút share (rating/CTA bình luận nằm ở panel bình luận) | Blog Article |
 | `CommentForm` + `CommentList` | Form bình luận (Nome, Email, Telefono, Commento) | Blog Article |
 | `ValuesCircleDiagram` | Sơ đồ vòng tròn 4 giá trị cốt lõi quanh 1 tâm | About Us |
 | `SignpostImageBlock` | Block ảnh biển gỗ khắc chữ (Mission/Vision) + text cạnh | About Us |

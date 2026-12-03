@@ -63,10 +63,13 @@
                     x-data="blogComments({ openOnLoad: @js($commentHasErrors) })"
                     @keydown.escape.window="closeModal()"
                 >
-                    {{-- 1 card: mục lục + nội dung + đánh giá/chia sẻ --}}
-                    <article class="blog-panel">
+                    {{-- Box mục lục riêng --}}
+                    <div class="blog-panel blog-panel--toc">
                         <x-blog.toc :items="$toc" />
+                    </div>
 
+                    {{-- Box nội dung bài + chia sẻ --}}
+                    <article class="blog-panel blog-panel--article">
                         <div class="blog-panel__body prose-travel">
                             @foreach ($article['content'] as $block)
                                 @switch($block['type'])
@@ -127,8 +130,8 @@
 
                                     @case('links')
                                         <div class="blog-inline-links">
-                                            <p class="mb-2 text-base font-bold text-primary-800">{{ $block['title'] }}</p>
-                                            <ul class="list-none space-y-1.5 !pl-0">
+                                            <p class="blog-inline-links__title">{{ $block['title'] }}</p>
+                                            <ul class="blog-inline-links__list">
                                                 @foreach ($block['links'] as $link)
                                                     @php
                                                         $routeName = $link['route'][0] ?? null;
@@ -137,8 +140,8 @@
                                                             ? route($routeName, is_array($routeParams) ? $routeParams : [])
                                                             : '#';
                                                     @endphp
-                                                    <li class="!mb-0">
-                                                        <a href="{{ $href }}" class="inline-flex items-center gap-1.5 text-base">
+                                                    <li>
+                                                        <a href="{{ $href }}" class="blog-inline-links__link">
                                                             <x-icon name="arrow-right" class="size-3.5" /> {{ $link['label'] }}
                                                         </a>
                                                     </li>
@@ -150,31 +153,13 @@
                             @endforeach
                         </div>
 
-                        <footer class="blog-panel__foot blog-share-bar">
-                            <div class="blog-share-bar__left">
-                                <x-shared.rating :rating="$article['rating']" :count="$article['ratingCount']" />
-                                @unless ($commentSuccess)
-                                    <button
-                                        type="button"
-                                        class="blog-comment-cta"
-                                        @click="openModal()"
-                                        aria-haspopup="dialog"
-                                    >
-                                        <x-icon name="mail" class="size-4" />
-                                        Viết bình luận
-                                    </button>
-                                @endunless
-                            </div>
-                            <div class="flex items-center gap-2" aria-label="Chia sẻ bài viết">
-                                <span class="text-sm font-semibold text-ink-soft">Chia sẻ:</span>
-                                @foreach (['facebook' => 'Facebook', 'twitter' => 'X (Twitter)', 'share' => 'Sao chép liên kết'] as $icon => $label)
-                                    <button type="button"
-                                        class="blog-share-bar__btn"
-                                        aria-label="Chia sẻ qua {{ $label }}">
-                                        <x-icon :name="$icon" class="size-4" />
-                                    </button>
-                                @endforeach
-                            </div>
+                        <footer class="blog-panel__foot blog-share-bar" aria-label="Chia sẻ bài viết">
+                            <span class="blog-share-bar__label">Chia sẻ:</span>
+                            @foreach (['facebook' => 'Facebook', 'twitter' => 'X (Twitter)', 'share' => 'Sao chép liên kết'] as $icon => $label)
+                                <button type="button" class="blog-share-bar__btn" aria-label="Chia sẻ qua {{ $label }}">
+                                    <x-icon :name="$icon" class="size-4" />
+                                </button>
+                            @endforeach
                         </footer>
                     </article>
 

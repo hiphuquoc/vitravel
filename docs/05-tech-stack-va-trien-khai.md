@@ -58,7 +58,7 @@ src/
     layout/ (Header, Footer, ContactStrip, MegaMenu, FloatingButtons, Breadcrumb, PageHeaderCard)
     home/ (HeroWithQuickPills, HeroSearchBox, USPBadgeGroup, BentoDestinationGrid, TeamGrid, VideoShowcase)
     tour/ (TourCard, FilterSidebar, ImageGallery, ItineraryAccordion, BookingSidebar, InclusionExclusionList)
-    blog/ (BlogCard, BlogSidebar, ArticleTOC, HeroCollageGallery, InlineRelatedLinksBox, ArticleRatingAndShare, CommentForm, CommentList)
+    blog/ (BlogCard, BlogSidebar, ArticleTOC, HeroCollageGallery, InlineRelatedLinksBox, ArticleShareBar, CommentModal, CommentList)
     about/ (ValuesCircleDiagram, SignpostImageBlock, ReasonsListWithImage, ReferencePersonCard)
     forms/ (QuickInquiryForm, CustomizeTourForm — TravelerCountStepper, CheckboxPillGroup, BudgetInput, ContactForm)
     shared/ (RatingStars, ReviewList, FAQAccordion, RelatedGrid, TestimonialCarousel, TestimonialLogos, SortDropdown, Pagination)
@@ -122,7 +122,7 @@ Trang bài viết có "Sommario dell'articolo" tự sinh từ heading H2/H3 tron
 
 **Giai đoạn 4 — Content hub (Blog/Travel Guide — phức tạp hơn dự kiến ban đầu, tách kỹ)**
 8a. Blog Listing: `BlogCard` grid + `BlogSidebar` (Categorie del blog / Filtra articoli / Mots-clés populaires) + FAQ + pagination
-8b. Blog Article: `HeroCollageGallery` + `ArticleTOC` + nội dung MDX + `InlineRelatedLinksBox` + `ArticleRatingAndShare` + `CommentForm`/`CommentList` + related articles
+8b. Blog Article: `HeroCollageGallery` + `ArticleTOC` (panel riêng) + nội dung + `InlineRelatedLinksBox` + share-only footer + `CommentList` (form modal) + related articles
 9. Static pages: `CustomizeTourForm` (form dài 1 trang, không wizard), `ContactForm` (tối giản), `about-us` page (ráp các section component ở `components/about/`)
 
 **Giai đoạn 5 — Trang chủ & hoàn thiện SEO**

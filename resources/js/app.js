@@ -64,10 +64,6 @@ Alpine.data('articleToc', (input = []) => {
         _spy: null,
         _fabIo: null,
 
-        get activeLabel() {
-            return this.labels[this.active] || '';
-        },
-
         headerOffset() {
             const header = document.querySelector('.site-header, header');
             const h = header ? header.getBoundingClientRect().height : 72;
