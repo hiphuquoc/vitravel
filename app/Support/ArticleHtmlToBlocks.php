@@ -128,11 +128,15 @@ final class ArticleHtmlToBlocks
             }
 
             if (in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true)) {
+                // H1 trong body BaseOS thường là tiêu đề bài (trùng H1 trang) — bỏ, không đưa vào TOC.
+                if ($tag === 'h1') {
+                    continue;
+                }
                 $text = self::innerText($child);
                 if ($text === '') {
                     continue;
                 }
-                $level = $tag === 'h1' || $tag === 'h2' ? 'h2' : 'h3';
+                $level = $tag === 'h2' ? 'h2' : 'h3';
                 $blocks[] = [
                     'type' => $level,
                     'id' => self::slug($text) ?: ('sec-'.count($blocks)),

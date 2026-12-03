@@ -4027,11 +4027,14 @@ class ViewDataService
             }
         }
 
+        $title = $translation?->title ?? '';
+        $content = is_array($content) ? $this->stripDuplicateArticleTitleHeadings($content, $title) : [];
+
         return [
             'id' => $article->id,
             'slug' => $seoTranslation?->slug ?? '',
             'slugFull' => $seoTranslation?->slug_full ?? null,
-            'title' => $translation?->title ?? '',
+            'title' => $title,
             'countrySlug' => $countryTranslation?->slug ?? '',
             'country' => $countryTranslation?->name ?? '',
             'category' => $categoryTranslation?->name ?? '',
@@ -4048,13 +4051,61 @@ class ViewDataService
             'imageSrcset' => $article->coverSrcset(),
             'imageDetail' => $article->coverUrl('lg'),
             'imageDetailSrcset' => $article->coverSrcset(),
-            'content' => is_array($content) ? $content : [],
+            'content' => $content,
             'faqs' => $article->faqs->where('is_active', true)->map(fn (Faq $faq) => [
                 'q' => apply_site_brand($faq->question),
                 'a' => apply_site_brand($faq->answer),
             ])->values()->all(),
-            ...$this->mapArticleGalleryPayload($article, is_array($content) ? $content : []),
+            ...$this->mapArticleGalleryPayload($article, $content),
         ];
+    }
+
+    /**
+     * Bỏ heading trùng tiêu đề bài (BaseOS thường nhét H1/H2 title vào body → TOC bị item đầu = title).
+     *
+     * @param  list<array<string, mixed>>  $content
+     * @return list<array<string, mixed>>
+     */
+    protected function stripDuplicateArticleTitleHeadings(array $content, string $title): array
+    {
+        $normTitle = $this->normalizeArticleHeadingText($title);
+        if ($normTitle === '') {
+            return array_values($content);
+        }
+
+        $out = [];
+        $skippedLeadingTitle = false;
+        foreach ($content as $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            $type = (string) ($block['type'] ?? '');
+            if (in_array($type, ['h2', 'h3'], true)) {
+                $norm = $this->normalizeArticleHeadingText((string) ($block['text'] ?? ''));
+                // Chỉ bỏ lần đầu trùng title (đầu bài); giữ nếu lặp lại giữa bài vì lý do biên tập.
+                if (! $skippedLeadingTitle && $norm === $normTitle) {
+                    $skippedLeadingTitle = true;
+
+                    continue;
+                }
+            }
+            $out[] = $block;
+        }
+
+        return $out;
+    }
+
+    protected function normalizeArticleHeadingText(string $text): string
+    {
+        $plain = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plain = preg_replace('/\s+/u', ' ', trim($plain)) ?? '';
+        if ($plain === '') {
+            return '';
+        }
+
+        return function_exists('mb_strtolower')
+            ? mb_strtolower($plain, 'UTF-8')
+            : strtolower($plain);
     }
 
     /**
@@ -4095,8 +4146,20 @@ class ViewDataService
             ->all();
 
         $fromContent = $this->extractArticleContentImages($content);
-        $gallery = $this->mergeArticleGalleryItems($attached, $fromContent);
+        // Ảnh đầu trong body thường trùng thumbnail/cover — bỏ trước khi merge gallery.
+        if ($fromContent !== []) {
+            array_shift($fromContent);
+        }
+
         $cover = $article->coverUrl('lg') ?: $article->coverUrl('card');
+        $gallery = $this->mergeArticleGalleryItems($attached, $fromContent);
+        if (filled($cover)) {
+            $coverKey = $this->normalizeStayGalleryUrl((string) $cover);
+            $gallery = array_values(array_filter(
+                $gallery,
+                fn (array $item): bool => $this->normalizeStayGalleryUrl((string) ($item['full'] ?? $item['src'] ?? '')) !== $coverKey
+            ));
+        }
         $count = count($gallery) + (filled($cover) ? 1 : 0);
 
         return [

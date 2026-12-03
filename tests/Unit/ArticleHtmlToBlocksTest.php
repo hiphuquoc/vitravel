@@ -79,4 +79,18 @@ HTML;
         $this->assertSame('p', $blocks[0]['type']);
         $this->assertSame('Đã sẵn', $blocks[0]['text']);
     }
+
+    public function test_skips_h1_from_baseos_body(): void
+    {
+        $html = '<h1>Tiêu đề bài trùng H1 trang</h1><h2>Mục thật</h2><p>Nội dung.</p>';
+        $blocks = ArticleHtmlToBlocks::convert($html);
+
+        $this->assertSame('h2', $blocks[0]['type']);
+        $this->assertSame('Mục thật', $blocks[0]['text']);
+        $this->assertSame('p', $blocks[1]['type']);
+        $types = array_column($blocks, 'type');
+        $this->assertNotContains('h1', $types);
+        $texts = array_column($blocks, 'text');
+        $this->assertNotContains('Tiêu đề bài trùng H1 trang', $texts);
+    }
 }
