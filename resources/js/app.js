@@ -46,75 +46,153 @@ Alpine.data('scrollSpy', (ids = []) => ({
 }));
 
 /**
- * Mục lục bài blog: scroll-spy + đóng/mở đầu bài + FAB/drawer khi đã scroll qua TOC.
+ * Mục lục bài blog — clean: scroll-spy + FAB/drawer.
+ * Nhận ids[] (cũ) hoặc { ids, labels, count }.
  */
-Alpine.data('articleToc', (ids = []) => ({
-    ids,
-    active: ids[0] ?? null,
-    open: true,
-    drawer: false,
-    fabVisible: false,
-    labels: {},
+Alpine.data('articleToc', (input = []) => {
+    const config = Array.isArray(input) ? { ids: input } : (input || {});
+    const ids = Array.isArray(config.ids) ? config.ids : [];
+    const seedLabels = config.labels && typeof config.labels === 'object' ? config.labels : {};
 
-    get activeLabel() {
-        return this.labels[this.active] || '';
-    },
+    return {
+        ids,
+        labels: { ...seedLabels },
+        active: ids[0] ?? null,
+        open: true,
+        drawer: false,
+        fabVisible: false,
+        _spy: null,
+        _fabIo: null,
 
-    init() {
-        if (window.matchMedia('(max-width: 767px)').matches) {
-            this.open = false;
-        }
+        get activeLabel() {
+            return this.labels[this.active] || '';
+        },
 
-        this.ids.forEach((id) => {
+        headerOffset() {
+            const header = document.querySelector('.site-header, header');
+            const h = header ? header.getBoundingClientRect().height : 72;
+
+            return Math.round(h + 16);
+        },
+
+        init() {
+            const mobile = window.matchMedia('(max-width: 767px)').matches;
+            this.open = ! mobile;
+
+            this.ids.forEach((id) => {
+                const el = document.getElementById(id);
+                if (! el) return;
+                if (! this.labels[id]) {
+                    this.labels[id] = (el.textContent || '').trim();
+                }
+            });
+
+            this.bindScrollSpy();
+            this.bindFabObserver();
+            this.$watch('active', () => this.scrollActiveIntoDrawer());
+            this.$watch('drawer', (open) => {
+                if (open) this.$nextTick(() => this.scrollActiveIntoDrawer());
+            });
+        },
+
+        destroy() {
+            this._spy?.disconnect();
+            this._fabIo?.disconnect();
+            document.body.classList.remove('is-toc-drawer-open');
+        },
+
+        bindScrollSpy() {
+            if (! ('IntersectionObserver' in window) || this.ids.length === 0) return;
+
+            const visible = new Map();
+            this._spy = new IntersectionObserver(
+                (entries) => {
+                    entries.forEach((e) => {
+                        if (e.isIntersecting) {
+                            visible.set(e.target.id, e.boundingClientRect.top);
+                        } else {
+                            visible.delete(e.target.id);
+                        }
+                    });
+                    if (visible.size === 0) return;
+                    let bestId = this.active;
+                    let bestDist = Infinity;
+                    visible.forEach((top, id) => {
+                        const dist = Math.abs(top - 120);
+                        if (dist < bestDist) {
+                            bestDist = dist;
+                            bestId = id;
+                        }
+                    });
+                    if (bestId) this.active = bestId;
+                },
+                { rootMargin: '-18% 0px -62% 0px', threshold: [0, 0.25, 1] },
+            );
+
+            this.ids.forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) this._spy.observe(el);
+            });
+        },
+
+        bindFabObserver() {
+            this.$nextTick(() => {
+                const toc = this.$refs.tocInline;
+                if (! toc || ! ('IntersectionObserver' in window)) return;
+                this._fabIo = new IntersectionObserver(
+                    ([entry]) => {
+                        this.fabVisible = ! entry.isIntersecting;
+                    },
+                    { root: null, threshold: 0, rootMargin: '-72px 0px 0px 0px' },
+                );
+                this._fabIo.observe(toc);
+            });
+        },
+
+        toggleOpen() {
+            this.open = ! this.open;
+        },
+
+        goTo(id) {
             const el = document.getElementById(id);
             if (! el) return;
-            this.labels[id] = (el.textContent || '').trim();
-        });
+            this.active = id;
+            const top = window.scrollY + el.getBoundingClientRect().top - this.headerOffset();
+            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            this.closeDrawer();
+            if (window.matchMedia('(max-width: 767px)').matches) {
+                this.open = false;
+            }
+            history.replaceState(null, '', `#${id}`);
+        },
 
-        const spy = new IntersectionObserver(
-            (entries) => {
-                entries.forEach((e) => {
-                    if (e.isIntersecting) this.active = e.target.id;
-                });
-            },
-            { rootMargin: '-28% 0px -55% 0px' }
-        );
-        this.ids.forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) spy.observe(el);
-        });
+        scrollActiveIntoDrawer() {
+            if (! this.drawer || ! this.active) return;
+            const root = this.$refs.drawerList;
+            if (! root) return;
+            const link = root.querySelector(`[data-toc-id="${CSS.escape(this.active)}"]`);
+            if (! link) return;
+            const linkTop = link.offsetTop;
+            const mid = root.clientHeight / 2;
+            root.scrollTo({ top: Math.max(0, linkTop - mid + link.offsetHeight / 2), behavior: 'smooth' });
+        },
 
-        this.$nextTick(() => {
-            const toc = this.$refs.tocInline;
-            if (! toc || ! ('IntersectionObserver' in window)) return;
-            const io = new IntersectionObserver(
-                ([entry]) => {
-                    this.fabVisible = ! entry.isIntersecting;
-                },
-                { root: null, threshold: 0, rootMargin: '-64px 0px 0px 0px' }
-            );
-            io.observe(toc);
-        });
-    },
+        openDrawer() {
+            this.drawer = true;
+            document.body.classList.add('is-toc-drawer-open');
+            this.$nextTick(() => {
+                this.$root.querySelector('.article-toc-drawer__close')?.focus();
+                this.scrollActiveIntoDrawer();
+            });
+        },
 
-    openDrawer() {
-        this.drawer = true;
-        document.body.classList.add('is-toc-drawer-open');
-        this.$nextTick(() => {
-            this.$root.querySelector('.article-toc-drawer__close')?.focus();
-        });
-    },
-
-    closeDrawer() {
-        if (! this.drawer) return;
-        this.drawer = false;
-        document.body.classList.remove('is-toc-drawer-open');
-    },
-
-    onNavigate() {
-        this.closeDrawer();
-    },
-}));
+        closeDrawer() {
+            if (! this.drawer) return;
+            this.drawer = false;
+            document.body.classList.remove('is-toc-drawer-open');
+        },
+    };
+});
 
 /**
  * Stepper số khách (Customize Tour).

@@ -466,7 +466,7 @@ Chrome dùng chung: `App\Support\ListingChrome` → `partials/listing-catalog.bl
 | Blog listing | `guide/index` | `.blog-layout`, `.blog-toolbar`, `.blog-seo`, `.page-follow` |
 | Blog chi tiết | `guide/show` | `x-shared.detail-gallery` (cover + gallery + ảnh trong bài), `.prose-travel` (+ table/figure/code), `.blog-html-block`, `.blog-figure`, `.blog-share-bar`, `.comment-*`, `.article-toc*` |
 | Blog sidebar | `x-blog.sidebar` | `.blog-sidebar__card` / `__title` / `__nav-link` / `__tag` |
-| Blog TOC | `x-blog.toc` | Mục lục đầu bài (đóng/mở) + FAB trái dưới + drawer — không sticky sidebar |
+| Blog TOC | `x-blog.toc` | Mục lục clean: card trắng, list thụt H3, active viền trái; FAB tối giản + drawer — không sticky sidebar |
 | Liên hệ | `contact.blade.php` | `.contact-page`, `.contact-layout`, `.office-card__*` |
 | Tour riêng | `customize-tour.blade.php` | `.customize-form`, `.form-section__*`, `.form-grid`, `.form-pills` |
 | Form controls | `x-form.stepper`, `x-form.checkbox-pill`, `x-form.check` | `.form-stepper__*`, `.form-pill__label`, `.vt-check*` |

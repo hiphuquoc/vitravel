@@ -116,7 +116,7 @@
     "src": "_fraunces-700-normal-DxawQjq2.woff"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DlbNnqi4.css",
+    "file": "assets/app-DbjXiR7o.css",
     "name": "app",
     "names": [
       "app.css"
@@ -129,7 +129,7 @@
     "src": "resources/images/admin/background-of-image.jpg"
   },
   "resources/js/app.js": {
-    "file": "assets/app-Bzr1-c1J.js",
+    "file": "assets/app-EZGuS9VX.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true
