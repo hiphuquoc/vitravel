@@ -290,10 +290,14 @@ php artisan project:ensure hicatba \
 php artisan project:ensure phuquy \
   --domain=phuquy.net --domain=www.phuquy.net --name="phuquy.net"
 
+php artisan project:ensure phuquoc \
+  --domain=phuquoc.net --domain=www.phuquoc.net --name="PhuquocNet"
+
 # Đặt primary trên prod (tuỳ chọn)
 php artisan project:domain vitravel --primary=vitravel.net
 php artisan project:domain hicatba --primary=hicatba.com
 php artisan project:domain phuquy --primary=phuquy.net
+php artisan project:domain phuquoc --primary=phuquoc.net
 
 php artisan project:domain hicatba --list
 ```

@@ -2,7 +2,7 @@
 
 /**
  * ============================================================================
- * DỮ LIỆU Đảo Phú Quốc (phuquocangiang.com) — profile `phuquoc` (project:seed / migrate --seed)
+ * DỮ LIỆU PhuquocNet (phuquoc.net) — profile `phuquoc` (project:seed / migrate --seed)
  * ============================================================================
  *
  * Một file seed / một dự án: chứa đủ tours, cruises, company, catalogue dịch vụ.
@@ -52,15 +52,21 @@
 $__phuquocSeed = array(
     'meta' => array(
         'schema' => 1,
-        'brand' => 'Đảo Phú Quốc',
+        'brand' => 'PhuquocNet',
         'tagline' => 'Đảo ngọc An Giang — biển xanh, cát trắng, nắng vàng',
         'admin' => array(
-            'email' => 'admin@phuquocangiang.dev',
-            'name' => 'Admin Đảo Phú Quốc',
+            'email' => 'admin@phuquoc.dev',
+            'name' => 'Admin PhuquocNet',
             'password' => '111111',
         ),
-        'primary_domain' => 'phuquocangiang.dev',
-        'domains' => array('phuquocangiang.dev', 'www.phuquocangiang.dev', 'phuquocangiang.com', 'www.phuquocangiang.com'),
+        'primary_domain' => 'phuquoc.dev',
+        'domains' => array(
+            'phuquoc.dev',
+            'www.phuquoc.dev',
+            'phuquoc.net',
+            'www.phuquoc.net',
+            'phuquoc-dev.baseos.net',
+        ),
         'exported_at' => '2026-08-12T00:00:00+00:00',
     ),
 

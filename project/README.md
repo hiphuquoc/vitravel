@@ -16,8 +16,8 @@ php artisan project:seed hicatba --domain=hicatba.dev --domain=hicatba.com
 php artisan project:ensure vitravel --domain=vitravel.dev
 # phuquy.net: phuquy.dev (local) + phuquy.net (prod)
 php artisan project:seed phuquy --domain=phuquy.dev --domain=phuquy.net --name="phuquy.net"
-# Đảo Phú Quốc: phuquocangiang.dev (local) + phuquocangiang.com (prod)
-php artisan project:seed phuquoc --domain=phuquocangiang.dev --domain=phuquocangiang.com --name="Đảo Phú Quốc"
+# PhuquocNet: phuquoc.dev (local) + phuquoc.net (prod)
+php artisan project:seed phuquoc --domain=phuquoc.dev --domain=phuquoc.net --name="PhuquocNet"
 # culaocham.net: culaocham.dev (local) + culaocham.net (prod)
 php artisan project:seed culaocham --domain=culaocham.dev --domain=culaocham.net --name="culaocham.net"
 # thochau.net: thochau.dev (local) + thochau.net (prod) — Đảo Thổ Châu (An Giang)
@@ -51,7 +51,7 @@ php artisan project:seed hihagiang --fresh-project --domain=hihagiang.dev --name
 | `vitravel` | `project/seed_vitravel.php` | `vitravel.dev` |
 | `hicatba` | `project/seed_hicatba.php` | `hicatba.dev` / `hicatba.com` |
 | `phuquy` | `project/seed_phuquy.php` | `phuquy.dev` / `phuquy.net` |
-| `phuquoc` | `project/seed_phuquoc.php` | `phuquocangiang.dev` / `phuquocangiang.com` |
+| `phuquoc` | `project/seed_phuquoc.php` | `phuquoc.dev` / `phuquoc.net` |
 | `culaocham` | `project/seed_culaocham.php` | `culaocham.dev` / `culaocham.net` |
 | `thochau` | `project/seed_thochau.php` | `thochau.dev` / `thochau.net` |
 | `hidalat` | `project/seed_hidalat.php` | `hidalat.dev` / `hidalat.com` / `hidalat.vn` |
@@ -79,7 +79,7 @@ project/
   seed_vitravel.php         ← 1 dự án = 1 file (tours + company + dịch vụ + …)
   seed_hicatba.php
   seed_phuquy.php           ← đảo Phú Quý (Bình Thuận): phuquy.dev / phuquy.net
-  seed_phuquoc.php          ← đảo Phú Quốc (An Giang): phuquocangiang.dev / phuquocangiang.com — Đảo Phú Quốc
+  seed_phuquoc.php          ← PhuquocNet: phuquoc.dev / phuquoc.net
   seed_culaocham.php        ← Cù Lao Chàm (Quảng Nam): culaocham.dev / culaocham.net
   seed_thochau.php          ← Đảo Thổ Châu (An Giang): thochau.dev / thochau.net
   seed_hidalat.php         ← Đà Lạt (Lâm Đồng): hidalat.dev / hidalat.com — Hi Đà Lạt
