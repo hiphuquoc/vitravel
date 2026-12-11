@@ -2,26 +2,27 @@
 
 ## Dev (máy local / Docker volume-mount)
 
-Tránh `docker compose build` mỗi lần đổi CSS/JS — volume đã mount code:
+Tránh `docker compose build` mỗi lần đổi CSS/JS — volume đã mount code (Vite):
 
 ```bash
-bash scripts/dev-refresh.sh          # npm build + artisan clear
-bash scripts/dev-refresh.sh --restart
-bash scripts/dev-refresh.sh --skip-npm
+bash scripts/dev-refresh.sh            # npm run build + artisan clear
+bash scripts/dev-refresh.sh --ci       # npm ci + npm run build + artisan clear
+bash scripts/dev-refresh.sh --fast     # chỉ npm run build (bỏ qua npm ci)
+bash scripts/dev-refresh.sh --skip-npm # chỉ clear Laravel cache
+bash scripts/dev-refresh.sh --restart  # + docker restart vitravel-web
 ```
 
 ## Production (VPS)
 
-```bash
-bash scripts/deploy-docker.sh              # mặc định KHÔNG npm build
-bash scripts/deploy-docker.sh --skip-pull
-bash scripts/deploy-docker.sh --with-assets  # chỉ khi cần build trên VPS
-```
+Mặc định **không** npm build trên VPS — chạy `dev-refresh.sh` local trước khi push.
 
-Luồng mặc định: `git pull main` → composer → migrate → cache → restart container.  
-**Vite build ở máy local** (`bash scripts/dev-refresh.sh`) rồi commit/`public/build` lên trước khi deploy.
+```bash
+bash scripts/deploy-docker.sh              # git pull main → composer → migrate → cache → restart
+bash scripts/deploy-docker.sh --skip-pull
+bash scripts/deploy-docker.sh --with-assets  # chỉ khi cần build Vite trên VPS
+```
 
 ## Docker disk hygiene
 
-Script deploy **không** `docker compose build` (image `laravel-dev-php84` dùng chung).  
-Nếu máy/VPS từng build image (`--no-cache`): **bắt buộc** prune Build Cache — xem `/home/dev/projects/server/DOCKER-DISK-HYGIENE.md`.
+Script deploy **không** `docker compose build` (dùng image PHP dev/prod sẵn).
+Nếu máy/VPS từng build image (`--no-cache`): **bắt buộc** `docker image prune -f && docker builder prune -af` — xem `/home/dev/projects/server/DOCKER-DISK-HYGIENE.md`.

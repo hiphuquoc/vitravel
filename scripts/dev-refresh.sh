@@ -1,26 +1,37 @@
 #!/usr/bin/env bash
-# Làm mới frontend + cache Laravel trên máy dev (Docker volume-mount).
-# Không rebuild image — chỉ Vite build + clear view/config trong container.
+# Làm mới frontend (Vite) + cache Laravel trên máy dev (Docker volume-mount).
+# Không rebuild PHP image — chỉ build assets + clear cache trong container.
 #
 # Dùng:
-#   bash scripts/dev-refresh.sh
-#   bash scripts/dev-refresh.sh --skip-npm
-#   bash scripts/dev-refresh.sh --restart
+#   bash scripts/dev-refresh.sh              # build (ci nếu chưa có node_modules)
+#   bash scripts/dev-refresh.sh --ci         # luôn npm ci rồi build
+#   bash scripts/dev-refresh.sh --fast       # chỉ npm run build (bỏ qua ci)
+#   bash scripts/dev-refresh.sh --skip-npm   # chỉ clear Laravel cache
+#   bash scripts/dev-refresh.sh --restart    # + docker restart container
+#
+# Biến môi trường:
+#   CONTAINER_NAME      — mặc định vitravel-web
+#   NODE_DOCKER_IMAGE   — mặc định node:22-bookworm-slim (khi host không có npm)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 CONTAINER_NAME="${CONTAINER_NAME:-vitravel-web}"
+NODE_DOCKER_IMAGE="${NODE_DOCKER_IMAGE:-node:22-bookworm-slim}"
 SKIP_NPM=0
+FORCE_CI=0
+FORCE_FAST=0
 DO_RESTART=0
 
 for arg in "$@"; do
   case "$arg" in
     --skip-npm) SKIP_NPM=1 ;;
+    --ci) FORCE_CI=1 ;;
+    --fast) FORCE_FAST=1 ;;
     --restart) DO_RESTART=1 ;;
     -h|--help)
-      sed -n '2,12p' "$0"
+      sed -n '2,16p' "$0"
       exit 0
       ;;
     *)
@@ -50,29 +61,55 @@ run_artisan() {
   fi
 }
 
-log "Root: $ROOT"
-
 run_npm() {
+  export NPM_CONFIG_UPDATE_NOTIFIER=false
   if has_cmd npm; then
-    "$@"
+    sh -lc "$*"
     return
   fi
-  # Máy dev không có Node trên host → dùng image node (không đụng PHP image).
+  # Máy dev không có Node trên host → dùng image node riêng (không đụng PHP image).
   if has_cmd docker; then
-    log "npm qua docker node:22-bookworm-slim"
-    docker run --rm -v "$ROOT":/app -w /app node:22-bookworm-slim bash -lc "$*"
+    log "npm qua docker ${NODE_DOCKER_IMAGE}"
+    docker run --rm \
+      -e NPM_CONFIG_UPDATE_NOTIFIER=false \
+      -v "$ROOT":/app -w /app "$NODE_DOCKER_IMAGE" sh -lc "$*"
     return
   fi
   echo "Thiếu npm (Node >= 20) và không có docker." >&2
   exit 1
 }
 
+need_npm_ci() {
+  [[ "$FORCE_CI" -eq 1 ]] && return 0
+  [[ "$FORCE_FAST" -eq 1 ]] && return 1
+  [[ ! -d node_modules ]] && return 0
+  return 1
+}
+
+log "Root: $ROOT"
+if container_running; then
+  log "PHP: docker exec $CONTAINER_NAME"
+else
+  warn "Container $CONTAINER_NAME không chạy — artisan sẽ dùng php host (nếu có)."
+fi
+
 if [[ "$SKIP_NPM" -eq 0 ]]; then
-  log "npm run build (Vite)"
-  if [[ -f package-lock.json ]]; then
-    run_npm 'npm ci --no-fund --no-audit && npm run build'
+  if need_npm_ci; then
+    log "npm ci + npm run build (Vite)"
+    if [[ -f package-lock.json ]]; then
+      run_npm 'npm ci --no-fund --no-audit && npm run build'
+    else
+      run_npm 'npm install --no-fund --no-audit && npm run build'
+    fi
   else
-    run_npm 'npm install --no-fund --no-audit && npm run build'
+    log "npm run build (Vite, đã có node_modules)"
+    run_npm 'npm run build'
+  fi
+
+  if [[ -f "public/build/manifest.json" ]]; then
+    log "Vite OK — public/build/manifest.json sẵn sàng"
+  else
+    warn "Sau build vẫn thiếu public/build/manifest.json"
   fi
 else
   log "Skip npm (--skip-npm)"
@@ -92,4 +129,5 @@ if [[ "$DO_RESTART" -eq 1 ]]; then
 fi
 
 printf '\nDONE — assets + cache đã làm mới (không rebuild Docker image).\n'
-printf 'Trước khi push: git status / xem lại public/build nếu commit assets.\n'
+printf 'Trước khi push: git status / xem lại assets build nếu commit lên repo.\n'
+printf 'Deploy VPS: bash scripts/deploy-docker.sh\n'

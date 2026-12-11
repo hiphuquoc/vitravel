@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Deploy chuẩn VPS cho vitravel-web (Laravel volume-mount / aaPanel).
-# Tham chiếu: baseos-web + paracelislands-web scripts/deploy-docker.sh
+# Deploy chuẩn VPS cho vitravel-web (Laravel volume-mount / aaPanel / Docker).
+# Tham chiếu: vitravel-web + baseos-web + paracelislands-web scripts/deploy-docker.sh
 # Disk hygiene: /home/dev/projects/server/DOCKER-DISK-HYGIENE.md
 #   (script này KHÔNG docker compose build — chỉ restart container nếu có.
-#    Nếu sau này thêm build image: BẮT BUỘC image prune + builder prune.)
+#    Nếu sau này thêm build image: BẮT BUỘC docker image prune -f && docker builder prune -af.)
 #
 # Dùng trên server:
 #   bash scripts/deploy-docker.sh              # mặc định KHÔNG npm build (build local rồi commit/upcode)
@@ -15,10 +15,11 @@
 #
 # Biến môi trường tùy chọn:
 #   PHP_BIN / COMPOSER_BIN
-#   CONTAINER_NAME   — mặc định vitravel-web
-#   DEPLOY_BRANCH    — mặc định main
-#   APP_URL          — smoke check
-#   WEB_USER         — user ghi storage (www / www-data)
+#   CONTAINER_NAME      — mặc định vitravel-web
+#   DEPLOY_BRANCH       — mặc định main
+#   APP_URL             — smoke check (mặc định http://127.0.0.1)
+#   WEB_USER            — user ghi storage (www / www-data)
+#   NODE_DOCKER_IMAGE   — mặc định node:22-bookworm-slim (khi VPS không có npm)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,8 +30,9 @@ PHP_BIN="${PHP_BIN:-php}"
 COMPOSER_BIN="${COMPOSER_BIN:-composer}"
 CONTAINER_NAME="${CONTAINER_NAME:-vitravel-web}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
+NODE_DOCKER_IMAGE="${NODE_DOCKER_IMAGE:-node:22-bookworm-slim}"
 SKIP_PULL=0
-# Mặc định skip assets — Vite build ở máy local rồi upcode (public/build).
+# Mặc định skip assets — build ở máy local (dev-refresh.sh) rồi commit/upcode.
 SKIP_ASSETS=1
 
 for arg in "$@"; do
@@ -39,7 +41,7 @@ for arg in "$@"; do
     --skip-assets) SKIP_ASSETS=1 ;;
     --with-assets) SKIP_ASSETS=0 ;;
     -h|--help)
-      sed -n '2,24p' "$0"
+      sed -n '2,25p' "$0"
       exit 0
       ;;
     *)
@@ -124,22 +126,37 @@ fix_permissions() {
   fi
 }
 
+run_npm() {
+  export NPM_CONFIG_UPDATE_NOTIFIER=false
+  if has_cmd npm; then
+    sh -lc "$*"
+    return
+  fi
+  if has_cmd docker; then
+    log "npm qua docker ${NODE_DOCKER_IMAGE}"
+    docker run --rm \
+      -e NPM_CONFIG_UPDATE_NOTIFIER=false \
+      -v "$ROOT":/app -w /app "$NODE_DOCKER_IMAGE" sh -lc "$*"
+    return
+  fi
+  warn "Không có npm và không có docker — bỏ qua build assets."
+  return 0
+}
+
 build_assets() {
   if [[ "$SKIP_ASSETS" -eq 1 ]]; then
-    log "Skip frontend assets (--skip-assets)"
+    log "Skip frontend assets (mặc định). Dùng --with-assets nếu cần build Vite trên VPS."
+    if [[ ! -f "public/build/manifest.json" ]]; then
+      warn "Thiếu public/build/manifest.json — chạy bash scripts/dev-refresh.sh rồi commit/upcode, hoặc --with-assets."
+    fi
     return 0
   fi
-  if ! has_cmd npm; then
-    warn "Không có npm — bỏ qua vite build."
-    return 0
-  fi
-  log "npm ci && npm run build"
+  log "npm ci && npm run build (Vite)"
   if [[ -f package-lock.json ]]; then
-    npm ci --no-fund --no-audit
+    run_npm 'npm ci --no-fund --no-audit && npm run build'
   else
-    npm install --no-fund --no-audit
+    run_npm 'npm install --no-fund --no-audit && npm run build'
   fi
-  npm run build
 }
 
 restart_runtime() {
