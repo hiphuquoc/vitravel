@@ -5,12 +5,15 @@
 Tránh `docker compose build` mỗi lần đổi CSS/JS — volume đã mount code (Vite):
 
 ```bash
-bash scripts/dev-refresh.sh            # npm run build + artisan clear
+bash scripts/dev-refresh.sh            # build nếu thiếu binary frontend + artisan clear
 bash scripts/dev-refresh.sh --ci       # npm ci + npm run build + artisan clear
 bash scripts/dev-refresh.sh --fast     # chỉ npm run build (bỏ qua npm ci)
 bash scripts/dev-refresh.sh --skip-npm # chỉ clear Laravel cache
 bash scripts/dev-refresh.sh --restart  # + docker restart vitravel-web
 ```
+
+Mặc định script `npm ci` khi thiếu `node_modules` hoặc thiếu binary frontend (`vite` / `mix`).
+Host không có npm thì chạy qua Docker. Nếu Docker không xác thực được registry HTTPS (antivirus quét TLS), script nạp CA từ Windows.
 
 ## Production (VPS)
 
