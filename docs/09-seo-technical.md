@@ -56,6 +56,14 @@ Hubs (`config/seo.php` → `hubs`) — slug mặc định, **có thể đổi tr
 
 ---
 
+## 1c. Domain chuẩn theo project
+
+`ProjectHostResolver::canonicalBaseUrl()` là nguồn duy nhất cho canonical, JSON-LD, robots.txt và sitemap.
+
+- Đổi domain: `php artisan project:domain {code} --add=moi.com --primary=moi.com`. Lệnh tự xóa HTML cache của project và sinh lại sitemap.
+- Giữ domain cũ trong `project_domains` để nó 301 về domain mới; gỡ bằng `--remove=cu.com` khi không cần nữa.
+- Trên production (`PROJECT_ENFORCE_CANONICAL_HOST=true`), domain phụ 301 về domain chuẩn và host không thuộc project nào trả 404.
+
 ## 2. Organization (bắt buộc sitewide)
 
 Layout gọi **2 script riêng** (root `@type`, không chỉ nằm trong `@graph`):

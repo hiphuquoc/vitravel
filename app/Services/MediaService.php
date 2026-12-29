@@ -868,6 +868,12 @@ class MediaService
             return 'https://storage.googleapis.com/'.$bucket.'/'.ltrim($path, '/');
         }
 
+        if ($disk === 'public' && \App\Support\ProjectContext::get()) {
+            $encoded = implode('/', array_map('rawurlencode', explode('/', ltrim($path, '/'))));
+
+            return \App\Support\ProjectHostResolver::currentBaseUrl().'/storage/'.$encoded;
+        }
+
         return Storage::disk($disk)->url($path);
     }
 

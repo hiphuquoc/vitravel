@@ -9,6 +9,7 @@ use App\Models\ProjectDomain;
 use App\Support\ProjectContext;
 use App\Support\ProjectHostResolver;
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Schema;
@@ -43,14 +44,69 @@ class ResolveProjectFromHost
             view()->share('currentProject', $project);
         }
 
-        // Link tuyệt đối (locale_route / url / asset) theo Host đang truy cập,
-        // không dính APP_URL của domain “chủ” (vd. vitravel.net).
-        $root = $request->getSchemeAndHttpHost();
-        if (is_string($root) && $root !== '') {
-            URL::forceRootUrl($root);
+        // Link tuyệt đối theo domain chuẩn của project (production) hoặc Host
+        // đang truy cập (dev), không dính APP_URL của domain “chủ”.
+        $root = $project
+            ? ProjectHostResolver::baseUrlForRequest($project, $request)
+            : rtrim($request->getSchemeAndHttpHost(), '/');
+
+        if ($project && ProjectHostResolver::enforcesCanonicalHost()) {
+            $redirect = $this->canonicalRedirect($request, $root);
+            if ($redirect) {
+                return $redirect;
+            }
         }
 
-        return $next($request);
+        if (is_string($root) && $root !== '') {
+            URL::forceRootUrl($root);
+            $scheme = parse_url($root, PHP_URL_SCHEME);
+            if (is_string($scheme) && $scheme !== '') {
+                URL::forceScheme($scheme);
+            }
+            $request->attributes->set('project_base_url', $root);
+        }
+
+        $response = $next($request);
+
+        if ($project) {
+            $this->rewriteProjectUrls($response, $project, $root);
+        }
+
+        return $response;
+    }
+
+    private function canonicalRedirect(Request $request, string $root): ?Response
+    {
+        if (! $request->isMethodSafe()) {
+            return null;
+        }
+
+        $host = ProjectHostResolver::normalizeHost((string) $request->getHost());
+        $canonicalHost = ProjectHostResolver::normalizeHost((string) parse_url($root, PHP_URL_HOST));
+        if ($canonicalHost === '' || $host === $canonicalHost) {
+            return null;
+        }
+
+        return redirect()->away($root.$request->getRequestUri(), 301);
+    }
+
+    private function rewriteProjectUrls(Response $response, Project $project, string $root): void
+    {
+        $type = (string) $response->headers->get('Content-Type', '');
+        if ($response->headers->has('Content-Encoding')
+            || ! (str_contains($type, 'text/html') || str_contains($type, 'application/json'))) {
+            return;
+        }
+
+        $content = $response->getContent();
+        if (! is_string($content) || $content === '') {
+            return;
+        }
+
+        $rewritten = ProjectHostResolver::rewriteProjectUrls($content, $project, $root);
+        if ($rewritten !== $content) {
+            $response->setContent($rewritten);
+        }
     }
 
     private function resolve(Request $request, bool $allowOverride): ?Project
@@ -105,6 +161,16 @@ class ResolveProjectFromHost
                     }
                 }
             }
+        }
+
+        // Production: host lạ (vd. domain cũ đã gỡ) không được phục vụ project mặc định.
+        if (ProjectHostResolver::enforcesCanonicalHost()
+            && ! ProjectHostResolver::isDevHost($host)
+            && Project::query()->active()->exists()) {
+            throw new HttpResponseException(response('Not Found', 404, [
+                'Content-Type' => 'text/plain; charset=UTF-8',
+                'X-Robots-Tag' => 'noindex',
+            ]));
         }
 
         // d) PROJECT_DEFAULT_CODE

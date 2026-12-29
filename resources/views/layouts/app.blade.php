@@ -10,7 +10,7 @@
     <meta property="og:description" content="@yield('meta_description', seo_default_description())">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="{{ current_locale() === 'en' ? 'en_US' : 'vi_VN' }}">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="canonical" href="{{ canonical_url() }}">
 
     @php
         $siteLogoUrl = site_logo_url();

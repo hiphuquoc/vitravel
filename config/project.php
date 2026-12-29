@@ -68,4 +68,26 @@ return [
 
     'admin_header_id' => 'X-Project-Id',
 
+    /*
+    |--------------------------------------------------------------------------
+    | Domain chuẩn (canonical host)
+    |--------------------------------------------------------------------------
+    |
+    | Bật (mặc định trên production): canonical / JSON-LD / robots / sitemap
+    | dùng domain chuẩn của project, domain phụ (www, domain cũ còn gắn)
+    | 301 về domain chuẩn, host không thuộc project nào trả 404.
+    | Tắt: URL đi theo Host đang truy cập (dev / staging).
+    |
+    */
+    'enforce_canonical_host' => filter_var(
+        env('PROJECT_ENFORCE_CANONICAL_HOST', env('APP_ENV', 'production') === 'production'),
+        FILTER_VALIDATE_BOOLEAN
+    ),
+
+    /** Hậu tố host được coi là môi trường dev (ngoài .dev/.local/.test…). */
+    'dev_host_suffixes' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('PROJECT_DEV_HOST_SUFFIXES', ''))
+    ))),
+
 ];

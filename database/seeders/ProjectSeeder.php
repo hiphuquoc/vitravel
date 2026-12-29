@@ -24,8 +24,17 @@ class ProjectSeeder extends Seeder
         $code = preg_replace('/[^a-z0-9_-]/i', '-', strtolower($profile)) ?: 'vitravel';
         $code = trim($code, '-') ?: 'vitravel';
 
-        $primaryDomain = $this->resolvePrimaryDomain($meta);
-        $domains = $this->resolveDomains($meta, $primaryDomain);
+        $existing = Project::query()->where('code', $code)->first();
+        $existingHosts = $existing ? \App\Support\ProjectHostResolver::collectProjectHosts($existing) : [];
+
+        if ($existingHosts !== []) {
+            // Không ghi đè domain đã cấu hình bằng domain trong file seed.
+            $primaryDomain = $existing->primary_domain ?: $existingHosts[0];
+            $domains = [];
+        } else {
+            $primaryDomain = $this->resolvePrimaryDomain($meta);
+            $domains = $this->resolveDomains($meta, $primaryDomain);
+        }
 
         $project = Project::query()->updateOrCreate(
             ['code' => $code],
@@ -35,10 +44,10 @@ class ProjectSeeder extends Seeder
                 'is_active' => true,
                 'primary_domain' => $primaryDomain,
                 'media_prefix' => 'projects/'.$code,
-                'config' => [
+                'config' => array_merge(is_array($existing?->config) ? $existing->config : [], [
                     'seed' => $profile,
                     'brand' => $brand,
-                ],
+                ]),
             ]
         );
 

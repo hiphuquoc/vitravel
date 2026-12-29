@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Models\Project;
 use App\Models\ProjectDomain;
+use App\Services\ProjectDomainSyncService;
+use App\Support\ProjectHostResolver;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -29,12 +31,13 @@ class ProjectDomainCommand extends Command
         {--list : Liệt kê domain hiện có}
         {--add=* : Thêm một hoặc nhiều domain}
         {--remove=* : Xóa domain}
+        {--retire=* : Ghi nhận domain cũ đã gỡ trước đây để thay link trong nội dung}
         {--set-primary : Đặt {domain} argument làm primary}
         {--primary= : Đặt domain này làm primary_domain}';
 
     protected $description = 'Thêm / xóa / liệt kê domain của project (local + production cùng lúc)';
 
-    public function handle(): int
+    public function handle(ProjectDomainSyncService $sync): int
     {
         if (! Schema::hasTable('projects') || ! Schema::hasTable('project_domains')) {
             $this->error('Thiếu bảng projects / project_domains. Chạy migrate trước.');
@@ -72,13 +75,35 @@ class ProjectDomainCommand extends Command
         }
 
         $didMutate = false;
+        $before = $sync->snapshot($project);
+
+        $retires = array_values(array_filter(array_map(
+            fn ($d) => $this->normalizeDomain((string) $d),
+            (array) $this->option('retire')
+        )));
+        if ($retires !== []) {
+            $before['hosts'] = array_values(array_unique(array_merge($before['hosts'], $retires)));
+            $removes = array_values(array_unique(array_merge($removes, $retires)));
+            $didMutate = true;
+            $this->info('Ghi nhận domain cũ: '.implode(', ', $retires));
+        }
+
+        foreach ($adds as $domain) {
+            $owner = ProjectDomain::query()->where('domain', $domain)->where('project_id', '!=', $project->id)->first();
+            if ($owner) {
+                $other = Project::query()->find($owner->project_id);
+                $this->error("Domain {$domain} đang gắn project ".($other?->code ?? '#'.$owner->project_id));
+
+                return self::FAILURE;
+            }
+        }
 
         foreach ($removes as $domain) {
             $n = ProjectDomain::query()
                 ->where('project_id', $project->id)
                 ->where('domain', $domain)
                 ->delete();
-            if ($n > 0) {
+            if ($n > 0 || $project->primary_domain === $domain) {
                 $this->warn("Đã xóa domain: {$domain}");
                 $didMutate = true;
                 if ($project->primary_domain === $domain) {
@@ -100,6 +125,7 @@ class ProjectDomainCommand extends Command
             }
 
             $isPrimary = ($primary !== null && $domain === $primary)
+                || ($primary === null && $project->primary_domain === $domain)
                 || ($primary === null && $i === 0 && ! $project->primary_domain && $adds !== []);
 
             ProjectDomain::query()->updateOrCreate(
@@ -145,6 +171,24 @@ class ProjectDomainCommand extends Command
                 }
             }
             $project->save();
+
+            $result = $sync->sync($project, $before);
+            $this->info("Domain chuẩn (canonical / sitemap): {$result['base']}");
+            if ($result['changed']) {
+                $this->line("Đã xóa {$result['cache_cleared']} file HTML cache.");
+                match ($result['sitemap']) {
+                    'generated' => $this->line('Đã sinh lại sitemap.'),
+                    'queued' => $this->line('Đã xếp hàng sinh lại sitemap (cần queue worker).'),
+                    'failed' => $this->warn("Sinh lại sitemap lỗi — chạy: php artisan sitemap:generate --project={$project->code}"),
+                    default => null,
+                };
+            }
+            if ($adds !== [] && $primary === null) {
+                $canonicalHost = (string) parse_url($result['base'], PHP_URL_HOST);
+                if (! in_array($canonicalHost, $adds, true)) {
+                    $this->warn("Domain mới chưa phải domain chuẩn. Dùng --primary={$adds[0]} nếu muốn chuyển sang domain này.");
+                }
+            }
         }
 
         if ($this->option('list') || (! $adds && ! $removes && $primary === null)) {
@@ -167,6 +211,7 @@ class ProjectDomainCommand extends Command
     private function listDomains(Project $project): void
     {
         $this->line("Project #{$project->id} {$project->code} — primary: ".($project->primary_domain ?: '(none)'));
+        $this->line('Canonical: '.ProjectHostResolver::canonicalBaseUrl($project));
         $rows = $project->domains->map(fn (ProjectDomain $d) => [
             $d->domain,
             $d->is_primary ? 'yes' : '',

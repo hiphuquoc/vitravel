@@ -70,7 +70,7 @@ class SchemaService
             '@id' => $this->organizationId(),
             'name' => $site['name'] ?? 'ViTravel',
             'legalName' => $contact['legal_name'] ?? ($site['name'] ?? 'ViTravel'),
-            'url' => url('/'),
+            'url' => site_base_url(),
             'slogan' => $this->plainSlogan($contact['slogan'] ?? ($site['tagline'] ?? null)),
             'telephone' => $contact['phone'] ?? ($site['telephone'] ?? null),
             'email' => $contact['email'] ?? ($site['email'] ?? null),
@@ -126,7 +126,7 @@ class SchemaService
             '@type' => 'WebSite',
             '@id' => $this->websiteId(),
             'name' => $site['name'] ?? site_brand(),
-            'url' => url('/'),
+            'url' => site_base_url(),
             'description' => $site['default_description'] ?? $site['tagline'] ?? null,
             'publisher' => ['@id' => $this->organizationId()],
             'inLanguage' => app()->getLocale() === 'en' ? 'en' : 'vi',
@@ -143,12 +143,12 @@ class SchemaService
 
     protected function organizationId(): string
     {
-        return rtrim(url('/'), '/').'#organization';
+        return site_base_url().'#organization';
     }
 
     protected function websiteId(): string
     {
-        return rtrim(url('/'), '/').'#website';
+        return site_base_url().'#website';
     }
 
     /**
@@ -405,7 +405,7 @@ class SchemaService
             return $url;
         }
 
-        return url($url);
+        return site_base_url().'/'.ltrim($url, '/');
     }
 
     protected function isoDate(mixed $value): ?string

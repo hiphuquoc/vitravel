@@ -15,6 +15,7 @@ use App\Services\MediaService;
 use App\Services\SeoService;
 use App\Support\ArticleHtmlToBlocks;
 use App\Support\ProjectContext;
+use App\Support\ProjectHostResolver;
 use BaseOS\Connect\Contracts\ContentHandler;
 use BaseOS\Connect\Exceptions\ReceiverException;
 use BaseOS\Connect\Support\CredentialStore;
@@ -488,51 +489,15 @@ final class ArticleContentHandler implements ContentHandler
     private function publicBaseUrl(Project $project): string
     {
         $request = request();
-        $reqHost = strtolower((string) $request->getHost());
-        $reqHost = preg_replace('/:\d+$/', '', $reqHost) ?: $reqHost;
+        $reqHost = ProjectHostResolver::normalizeHost((string) $request->getHost());
 
-        if ($reqHost !== '' && $this->hostBelongsToProject($project, $reqHost)) {
-            return $request->getScheme().'://'.$reqHost;
+        if (! ProjectHostResolver::enforcesCanonicalHost()
+            && $reqHost !== ''
+            && ProjectHostResolver::ownsHost($project, $reqHost)) {
+            return rtrim($request->getSchemeAndHttpHost(), '/');
         }
 
-        $host = $this->preferredPublicHost($project);
-
-        return 'https://'.$host;
-    }
-
-    private function preferredPublicHost(Project $project): string
-    {
-        $domains = $project->relationLoaded('domains')
-            ? $project->domains
-            : $project->domains()->get();
-
-        $candidates = collect([$project->primary_domain])
-            ->merge($domains->where('is_primary', true)->pluck('domain'))
-            ->merge($domains->pluck('domain'))
-            ->filter(fn ($d) => is_string($d) && $d !== '')
-            ->map(fn ($d) => strtolower(preg_replace('/:\d+$/', '', $d) ?: $d))
-            ->unique()
-            ->values();
-
-        $prod = $candidates->first(function (string $d) {
-            return ! str_ends_with($d, '.dev')
-                && ! str_contains($d, 'localhost')
-                && ! str_ends_with($d, '.test');
-        });
-
-        return $prod ?: (string) ($candidates->first() ?: 'vitravel.net');
-    }
-
-    private function hostBelongsToProject(Project $project, string $host): bool
-    {
-        $aliases = [$host, 'www.'.$host, preg_replace('/^www\./', '', $host)];
-        if (in_array(strtolower((string) $project->primary_domain), $aliases, true)) {
-            return true;
-        }
-
-        return $project->domains()
-            ->whereIn('domain', $aliases)
-            ->exists();
+        return ProjectHostResolver::canonicalBaseUrl($project);
     }
 
     /**
@@ -703,12 +668,8 @@ final class ArticleContentHandler implements ContentHandler
                 return;
             }
             $cache = app(HtmlCacheService::class);
-            foreach ($entry->translations as $trans) {
-                $slugFull = trim((string) ($trans->slug_full ?? ''));
-                if ($slugFull === '' || str_contains($slugFull, '__trashed-') || str_contains($slugFull, '__orphaned-')) {
-                    continue;
-                }
-                $cache->clear(HtmlCacheService::buildKey($slugFull));
+            foreach (HtmlCacheService::keysForSeoEntry($entry) as $key) {
+                $cache->clear($key);
             }
         } catch (\Throwable $e) {
             report($e);

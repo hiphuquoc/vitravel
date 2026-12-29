@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Services\Sitemap\SitemapGenerator;
+use App\Services\Sitemap\SitemapXml;
 use App\Support\ProjectHostResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,7 +36,10 @@ class SitemapController extends Controller
 
     public function robots(Request $request): Response
     {
-        $base = rtrim($request->getSchemeAndHttpHost(), '/');
+        $project = ProjectHostResolver::resolveFromRequest($request);
+        $base = $project instanceof Project
+            ? ProjectHostResolver::baseUrlForRequest($project, $request)
+            : rtrim($request->getSchemeAndHttpHost(), '/');
         $body = "User-agent: *\nDisallow:\n\nSitemap: {$base}/sitemap.xml\n";
 
         return response($body, 200, [
@@ -85,7 +89,7 @@ class SitemapController extends Controller
                 $lock = Cache::lock('sitemap:generate:'.$project->id, 120);
                 if ($lock->get()) {
                     try {
-                        $this->generator->generateForProject($project, request()->getSchemeAndHttpHost());
+                        $this->generator->generateForProject($project);
                     } finally {
                         $lock->release();
                     }
@@ -113,7 +117,11 @@ class SitemapController extends Controller
             abort(404);
         }
 
-        $content = $readDisk->get($readPath);
+        // File trên đĩa có thể còn domain cũ — luôn xuất theo domain hiện tại.
+        $content = SitemapXml::rebase(
+            (string) $readDisk->get($readPath),
+            ProjectHostResolver::baseUrlForRequest($project, request()),
+        );
         $headers = [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age='.(int) config('sitemap.cache_max_age', 3600),

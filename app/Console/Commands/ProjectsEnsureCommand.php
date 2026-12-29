@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Models\Project;
 use App\Models\ProjectDomain;
+use App\Services\ProjectDomainSyncService;
+use App\Support\ProjectHostResolver;
 use App\Support\ProjectSeed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -44,8 +46,23 @@ class ProjectsEnsureCommand extends Command
         $meta = ProjectSeed::meta();
         $name = (string) ($this->option('name') ?: ($meta['brand'] ?? $code));
 
-        $domains = $this->resolveDomains($meta);
-        $primaryDomain = $domains[0] ?? null;
+        $sync = app(ProjectDomainSyncService::class);
+        $existing = Project::query()->where('code', $code)->first();
+        $before = $existing ? $sync->snapshot($existing) : null;
+
+        if ($before !== null && $before['hosts'] !== []) {
+            // Project đã có domain: không kéo lại domain trong seed, chỉ áp --domain.
+            $domains = $this->optionDomains();
+            $primaryDomain = $domains[0] ?? ($existing->primary_domain ?: $before['hosts'][0]);
+            if ($domains === []) {
+                $this->line("Giữ nguyên domain hiện có (primary: {$primaryDomain}).");
+            }
+        } else {
+            $domains = $this->resolveDomains($meta);
+            $primaryDomain = $domains[0] ?? null;
+        }
+
+        $config = is_array($existing?->config) ? $existing->config : [];
 
         $project = Project::query()->updateOrCreate(
             ['code' => $code],
@@ -55,10 +72,10 @@ class ProjectsEnsureCommand extends Command
                 'is_active' => true,
                 'primary_domain' => $primaryDomain,
                 'media_prefix' => 'projects/'.$code,
-                'config' => array_filter([
+                'config' => array_merge($config, array_filter([
                     'seed' => $profile,
                     'brand' => $name,
-                ]),
+                ])),
             ]
         );
 
@@ -75,6 +92,13 @@ class ProjectsEnsureCommand extends Command
             }
         }
 
+        if ($before !== null && $before['hosts'] !== []) {
+            $result = $sync->sync($project, $before);
+            if ($result['changed']) {
+                $this->info("Domain chuẩn: {$result['base']}");
+            }
+        }
+
         $this->info("OK — project #{$project->id} code={$project->code} name={$project->name}");
 
         return self::SUCCESS;
@@ -88,19 +112,7 @@ class ProjectsEnsureCommand extends Command
      */
     private function resolveDomains(array $meta): array
     {
-        $domains = [];
-
-        foreach ((array) $this->option('domain') as $domainOpt) {
-            if (! is_string($domainOpt) || trim($domainOpt) === '') {
-                continue;
-            }
-            $d = strtolower(preg_replace('/:\d+$/', '', trim($domainOpt)) ?: '');
-            $d = preg_replace('#^https?://#', '', $d) ?: $d;
-            $d = rtrim($d, '/');
-            if ($d !== '') {
-                $domains[] = $d;
-            }
-        }
+        $domains = $this->optionDomains();
 
         if (filled($meta['primary_domain'] ?? null)) {
             $d = strtolower(preg_replace('/:\d+$/', '', (string) $meta['primary_domain']) ?: '');
@@ -134,5 +146,24 @@ class ProjectsEnsureCommand extends Command
         }
 
         return $domains;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function optionDomains(): array
+    {
+        $domains = [];
+        foreach ((array) $this->option('domain') as $domainOpt) {
+            if (! is_string($domainOpt) || trim($domainOpt) === '') {
+                continue;
+            }
+            $d = ProjectHostResolver::normalizeHost($domainOpt);
+            if ($d !== '') {
+                $domains[] = $d;
+            }
+        }
+
+        return array_values(array_unique($domains));
     }
 }

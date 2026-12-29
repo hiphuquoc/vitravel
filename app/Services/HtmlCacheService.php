@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\Language;
+use App\Models\Project;
 use App\Models\ProjectDomain;
+use App\Models\SeoEntry;
 use App\Support\ProjectContext;
+use App\Support\ProjectHostResolver;
 use App\Support\UrlPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -119,9 +122,9 @@ class HtmlCacheService
     /**
      * Namespace cache theo project — tránh phuquy.net đọc HTML/menu của vitravel.net.
      */
-    public static function projectCacheNamespace(): string
+    public static function projectCacheNamespace(?string $code = null): string
     {
-        $code = ProjectContext::code();
+        $code ??= ProjectContext::code();
         if (! is_string($code) || trim($code) === '') {
             return 'app';
         }
@@ -339,6 +342,11 @@ class HtmlCacheService
                 return true;
             }
 
+            $project = ProjectContext::get();
+            if ($project && ProjectHostResolver::ownsHost($project, $reqHost)) {
+                return true;
+            }
+
             if (Schema::hasTable('project_domains')) {
                 return ProjectDomain::query()->where('domain', $reqHost)->exists();
             }
@@ -355,9 +363,86 @@ class HtmlCacheService
         return $this->isRequestHostAllowedToWriteCache();
     }
 
+    /**
+     * Key cache của mọi bản dịch SEO, đúng project và locale của từng bản dịch.
+     *
+     * @return list<string>
+     */
+    public static function keysForSeoEntry(SeoEntry $entry): array
+    {
+        $code = $entry->project_id
+            ? Project::query()->whereKey($entry->project_id)->value('code')
+            : null;
+        $namespace = self::projectCacheNamespace($code ? (string) $code : null);
+        $current = self::projectCacheNamespace();
+        $locales = Language::listAll()->pluck('code', 'id');
+
+        $keys = [];
+        foreach ($entry->translations()->withoutGlobalScope('project')->get() as $trans) {
+            $slugFull = trim((string) ($trans->slug_full ?? ''), '/');
+            if ($slugFull === '' || str_contains($slugFull, '__trashed-') || str_contains($slugFull, '__orphaned-')) {
+                continue;
+            }
+            $locale = (string) ($locales[$trans->language_id] ?? '');
+            $key = self::buildKeyFromSlugFull($slugFull, $locale !== '' ? $locale : null);
+            $keys[] = $namespace.substr($key, strlen($current));
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    /**
+     * Xóa cache của key trên mọi host, gồm cả biến thể hậu tố tiền tệ / stamp.
+     */
     public function clear(string $cacheKey): void
     {
-        $this->deleteFromDisk($this->buildCachePath($cacheKey));
+        $clean = ltrim($cacheKey, '/');
+        if ($clean === '') {
+            return;
+        }
+
+        $this->deleteFromDisk($this->cacheFolder.'/'.$clean.'.'.$this->extension);
+
+        try {
+            $pattern = '#^'.preg_quote($clean, '#').'(?:-[a-z]{3}(?:-sp\d+)?)?\.'.preg_quote($this->extension, '#').'(?:\.gz)?$#i';
+            foreach ($this->disk->directories($this->cacheFolder) as $projectDir) {
+                if (! str_starts_with($clean, basename($projectDir).'_')) {
+                    continue;
+                }
+                $matches = array_values(array_filter(
+                    $this->disk->allFiles($projectDir),
+                    static fn (string $file): bool => (bool) preg_match($pattern, basename($file)),
+                ));
+                if ($matches !== []) {
+                    $this->disk->delete($matches);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('HtmlCacheService clear failed: '.$e->getMessage(), ['key' => $clean]);
+        }
+    }
+
+    /** Xóa toàn bộ HTML cache của một project. */
+    public function clearProject(Project $project): int
+    {
+        $namespace = self::projectCacheNamespace((string) $project->code);
+
+        try {
+            $files = array_values(array_filter(
+                $this->disk->allFiles($this->cacheFolder),
+                fn (string $file): bool => str_starts_with($file, $this->cacheFolder.'/'.$namespace.'/')
+                    || str_starts_with($file, $this->cacheFolder.'/'.$namespace.'_'),
+            ));
+            if ($files !== []) {
+                $this->disk->delete($files);
+            }
+
+            return count($files);
+        } catch (\Throwable $e) {
+            Log::error('HtmlCacheService clearProject failed: '.$e->getMessage());
+
+            return 0;
+        }
     }
 
     /**
@@ -525,10 +610,14 @@ class HtmlCacheService
 
     // ---------------- Internal ----------------
 
+    /** {folder}/{project}/{origin}/{key}.html — HTML chứa URL tuyệt đối nên tách theo origin. */
     private function buildCachePath(string $cacheKey): string
     {
         $clean = ltrim($cacheKey, '/');
-        return $this->cacheFolder . '/' . $clean . '.' . $this->extension;
+        $origin = strtolower(ProjectHostResolver::currentBaseUrl());
+        $originDir = (preg_replace('/[^a-z0-9.-]+/', '-', $origin) ?: 'origin');
+
+        return $this->cacheFolder.'/'.self::projectCacheNamespace().'/'.$originDir.'/'.$clean.'.'.$this->extension;
     }
 
     private function saveToDisk(string $path, string $content): void
@@ -571,15 +660,16 @@ class HtmlCacheService
      */
     private function scrubNonCanonicalHosts(string $html): string
     {
-        if ($this->canonicalRoot === '') return $html;
+        $root = ProjectContext::get() ? ProjectHostResolver::currentBaseUrl() : $this->canonicalRoot;
+        if ($root === '') return $html;
 
         // IPv4: scheme://1.2.3.4(:port)?  trước '/' hoặc kí tự kết thúc attribute
         $patternIpv4 = '#\bhttps?://(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?=/|["\'\s>)])#u';
         // IPv6: scheme://[::1](:port)?
         $patternIpv6 = '#\bhttps?://\[[0-9a-fA-F:]+\](?::\d+)?(?=/|["\'\s>)])#u';
 
-        $html = preg_replace($patternIpv4, $this->canonicalRoot, $html) ?? $html;
-        $html = preg_replace($patternIpv6, $this->canonicalRoot, $html) ?? $html;
+        $html = preg_replace($patternIpv4, $root, $html) ?? $html;
+        $html = preg_replace($patternIpv6, $root, $html) ?? $html;
         return $html;
     }
 
@@ -688,7 +778,7 @@ class HtmlCacheService
             return '';
         }
 
-        $prefix = rtrim($this->canonicalRoot, '/');
+        $prefix = ProjectContext::get() ? ProjectHostResolver::currentBaseUrl() : rtrim($this->canonicalRoot, '/');
         $tags   = '';
 
         foreach ($entrypoints as $entry) {

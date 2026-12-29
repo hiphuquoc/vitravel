@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Project;
 use App\Support\ProjectHostResolver;
 use App\Services\Sitemap\SitemapGenerator;
+use App\Services\Sitemap\SitemapXml;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -64,8 +65,8 @@ class VerifySitemapCommand extends Command
             $canonical = $generator->resolveBaseUrl($project);
             $this->line("  {$project->code} (#{$project->id}) primary={$project->primary_domain} domains=[{$domains}]");
             $this->line("    canonical base URL → {$canonical}");
-            if (! app()->environment('local') && str_contains($canonical, '.dev')) {
-                $this->warn('    ⚠ Production đang dùng domain .dev — thêm domain .net/.com vào project_domains hoặc set SITEMAP_CANONICAL_BASE_URL');
+            if (! app()->environment('local') && ProjectHostResolver::isDevHost((string) parse_url($canonical, PHP_URL_HOST))) {
+                $this->warn('    ⚠ Production đang dùng domain dev — thêm domain chính thức: php artisan project:domain '.$project->code.' --add=domain.com --primary=domain.com');
             }
             $this->checkProject($generator, $disk, $project);
             $this->auditCategoryCoverage($generator, $disk, $project);
@@ -74,7 +75,7 @@ class VerifySitemapCommand extends Command
         $this->newLine();
         $this->comment('Nếu route OK nhưng browser 404 → nginx/apache chưa pass /sitemap/* vào index.php.');
         $this->comment('Nginx: location ~ ^/sitemap/ { try_files $uri /index.php?$query_string; }');
-        $this->comment('Lưu ý www/non-www: regenerate với --base-url=https://domain-khong-www');
+        $this->comment('Đổi domain chuẩn: php artisan project:domain {code} --add=domain.com --primary=domain.com');
 
         $this->newLine();
         $this->info('Routes (sitemap):');
@@ -95,6 +96,11 @@ class VerifySitemapCommand extends Command
         if ($exists) {
             $size = $disk->size($rel);
             $this->line("       size={$size} bytes");
+            $stored = SitemapXml::storedBaseUrl((string) $disk->get($rel));
+            $expected = $generator->resolveBaseUrl($project);
+            if ($stored !== null && rtrim($stored, '/') !== $expected) {
+                $this->warn("       ⚠ File đang lưu {$stored}, domain chuẩn là {$expected}. Chạy: php artisan sitemap:generate --project={$project->code}");
+            }
         } else {
             $this->line('       fix: php artisan sitemap:generate --project='.$project->code);
         }

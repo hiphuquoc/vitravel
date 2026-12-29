@@ -89,6 +89,24 @@ if (! function_exists('site_brand')) {
     }
 }
 
+if (! function_exists('site_base_url')) {
+    /** Base URL chuẩn của project đang phục vụ (không có / cuối). */
+    function site_base_url(): string
+    {
+        return \App\Support\ProjectHostResolver::currentBaseUrl();
+    }
+}
+
+if (! function_exists('canonical_url')) {
+    /** Canonical của trang hiện tại trên domain chuẩn của project. */
+    function canonical_url(): string
+    {
+        $path = '/'.ltrim((string) parse_url(url()->current(), PHP_URL_PATH), '/');
+
+        return site_base_url().($path === '/' ? '' : $path);
+    }
+}
+
 if (! function_exists('site_logo_url')) {
     /**
      * Logo / OG mặc định từ cài đặt dự án (schema_settings.logo).

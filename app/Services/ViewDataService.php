@@ -4469,7 +4469,7 @@ class ViewDataService
             $url = 'https:'.$url;
         }
         if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
-            $url = rtrim((string) config('app.url'), '/').$url;
+            $url = site_base_url().$url;
         }
         if (! preg_match('#^https?://#i', $url)) {
             return '';

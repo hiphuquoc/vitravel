@@ -28,16 +28,7 @@ final class PurgeSupport
             return [];
         }
 
-        $keys = [];
-        foreach ($seo->translations ?? $seo->translations()->get() as $trans) {
-            $slugFull = trim((string) ($trans->slug_full ?? ''));
-            if ($slugFull === '' || str_contains($slugFull, '__trashed-') || str_contains($slugFull, '__orphaned-')) {
-                continue;
-            }
-            $keys[] = HtmlCacheService::buildKey($slugFull);
-        }
-
-        return $keys;
+        return HtmlCacheService::keysForSeoEntry($seo);
     }
 
     /**

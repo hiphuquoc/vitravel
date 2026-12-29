@@ -231,7 +231,8 @@ final class AdminAccess
                 'code' => $p->code,
                 'name' => $p->name,
                 'primary_domain' => $p->primary_domain,
-                'domains' => $p->domains->map(fn ($d) => [
+                'canonical_host' => (string) parse_url(\App\Support\ProjectHostResolver::canonicalBaseUrl($p), PHP_URL_HOST),
+                'domains' => $p->domains->sortBy('id')->map(fn ($d) => [
                     'domain' => (string) $d->domain,
                     'is_primary' => (bool) $d->is_primary,
                 ])->values()->all(),

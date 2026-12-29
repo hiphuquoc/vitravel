@@ -136,6 +136,7 @@ class ProjectApiController extends Controller
             'code' => $project->code,
             'name' => $project->name,
             'primary_domain' => $project->primary_domain,
+            'canonical_host' => (string) parse_url(\App\Support\ProjectHostResolver::canonicalBaseUrl($project), PHP_URL_HOST),
             'seed_profile' => $project->seed_profile,
             'is_active' => (bool) $project->is_active,
             'media_prefix' => $project->media_prefix,

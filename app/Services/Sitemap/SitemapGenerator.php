@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Storage;
  */
 final class SitemapGenerator
 {
+    /** @var array<string, true> */
+    private array $written = [];
+
     public function __construct(private readonly SeoService $seo) {}
 
     /**
@@ -36,6 +39,7 @@ final class SitemapGenerator
     {
         return ProjectContext::run($project, function () use ($project, $baseUrl): array {
             $this->ensureStorageRoot();
+            $this->written = [];
 
             $baseUrl = rtrim($baseUrl ?: $this->resolveBaseUrl($project), '/');
             $root = $this->projectRoot($project);
@@ -149,6 +153,8 @@ final class SitemapGenerator
             $stats['types'] = count($typesSeen);
             $this->writeAtomic($disk, $root.'/sitemap.xml', SitemapXml::sitemapIndex($mainEntries));
             $stats['files']++;
+
+            $this->pruneStaleFiles($project, $disk, $root);
 
             return $stats;
         });
@@ -277,32 +283,41 @@ final class SitemapGenerator
 
     public function resolveBaseUrl(Project $project): string
     {
-        $override = trim((string) config('sitemap.canonical_base_url', ''));
-        if ($override !== '') {
-            return rtrim($override, '/');
-        }
-
-        $byProject = config('sitemap.canonical_base_url_by_project', []);
-        if (is_array($byProject)) {
-            $code = (string) $project->code;
-            $projectOverride = trim((string) ($byProject[$code] ?? ''));
-            if ($projectOverride !== '') {
-                return rtrim($projectOverride, '/');
-            }
-        }
-
-        // Local: APP_URL khi trùng domain project (vd. vitravel.dev). Production: luôn từ DB.
-        if (app()->environment('local')) {
-            $appUrl = rtrim((string) config('app.url'), '/');
-            $appHost = strtolower((string) (parse_url($appUrl, PHP_URL_HOST) ?: ''));
-            if ($appHost !== '' && $this->projectOwnsHost($project, $appHost)) {
-                $scheme = parse_url($appUrl, PHP_URL_SCHEME) ?: 'https';
-
-                return $scheme.'://'.$appHost;
-            }
-        }
-
         return ProjectHostResolver::canonicalBaseUrl($project);
+    }
+
+    public function hasSitemap(Project $project): bool
+    {
+        $disk = $this->disk();
+        foreach ($this->storagePathCandidates($project, 'sitemap.xml') as $candidate) {
+            if ($disk->exists($candidate) || Storage::disk('local')->exists($candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Xóa file sitemap cũ không còn thuộc cây vừa sinh (kể cả bản legacy). */
+    private function pruneStaleFiles(Project $project, \Illuminate\Contracts\Filesystem\Filesystem $disk, string $root): void
+    {
+        foreach ($disk->allFiles($root) as $file) {
+            if (! isset($this->written[$file]) && str_ends_with($file, '.xml')) {
+                $disk->delete($file);
+            }
+        }
+
+        $legacyRoot = 'sitemaps/'.basename($root);
+        if ($legacyRoot !== $root && $disk->exists($legacyRoot)) {
+            $disk->deleteDirectory($legacyRoot);
+        }
+
+        if ((string) config('sitemap.disk', 'sitemap') !== 'local') {
+            $legacy = Storage::disk('local');
+            if ($legacy->exists($legacyRoot)) {
+                $legacy->deleteDirectory($legacyRoot);
+            }
+        }
     }
 
     public function storagePathFor(Project $project, string $requestPath): string
@@ -313,17 +328,6 @@ final class SitemapGenerator
         }
 
         return $this->projectRoot($project).'/'.$requestPath;
-    }
-
-    private function projectOwnsHost(Project $project, string $host): bool
-    {
-        foreach (ProjectHostResolver::hostAliases($host) as $alias) {
-            if (in_array($alias, ProjectHostResolver::collectProjectHosts($project), true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -526,6 +530,7 @@ final class SitemapGenerator
 
     private function writeAtomic($disk, string $relativePath, string $contents): void
     {
+        $this->written[$relativePath] = true;
         $dir = dirname($relativePath);
         if ($dir !== '.' && $dir !== '') {
             $this->ensureRelativeDir($disk, $dir);
@@ -562,8 +567,12 @@ final class SitemapGenerator
 
     public function ensureStorageRoot(): void
     {
-        $root = storage_path('app/sitemaps');
-        $this->ensureAbsoluteDir($root);
+        $diskName = (string) config('sitemap.disk', 'sitemap');
+        if (config("filesystems.disks.{$diskName}.driver") !== 'local') {
+            return;
+        }
+
+        $this->ensureAbsoluteDir($this->disk()->path(''));
     }
 
     private function ensureRelativeDir(\Illuminate\Contracts\Filesystem\Filesystem $disk, string $relativePath): void

@@ -9,6 +9,26 @@ namespace App\Services\Sitemap;
  */
 final class SitemapXml
 {
+    /** Đổi origin của mọi <loc> sang base URL hiện tại. */
+    public static function rebase(string $xml, string $baseUrl): string
+    {
+        $base = self::escape(rtrim($baseUrl, '/'));
+        if ($base === '') {
+            return $xml;
+        }
+
+        return preg_replace_callback(
+            '#<loc>\s*https?://[^/<]+#i',
+            static fn (): string => '<loc>'.$base,
+            $xml,
+        ) ?? $xml;
+    }
+
+    public static function storedBaseUrl(string $xml): ?string
+    {
+        return preg_match('#<loc>\s*(https?://[^/<]+)#i', $xml, $m) ? $m[1] : null;
+    }
+
     public static function escape(string $value): string
     {
         return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');

@@ -23,7 +23,7 @@ class GenerateSitemapCommand extends Command
     protected $signature = 'sitemap:generate
                             {--project= : Chỉ 1 project code}
                             {--queue : Đẩy job queue thay vì chạy sync}
-                            {--base-url= : Override base URL (https://domain.com)}';
+                            {--base-url= : Base URL ghi vào file (chỉ khi có --project; khi phục vụ vẫn theo domain chuẩn)}';
 
     protected $description = 'Sinh sitemap XML theo từng project (multi-tenant, chunked)';
 
@@ -52,6 +52,14 @@ class GenerateSitemapCommand extends Command
 
         $useQueue = (bool) $this->option('queue');
         $baseUrl = $this->option('base-url') ? rtrim((string) $this->option('base-url'), '/') : null;
+        if ($baseUrl !== null && ! $code) {
+            $this->error('--base-url chỉ dùng kèm --project để tránh gán một domain cho mọi dự án.');
+
+            return self::FAILURE;
+        }
+        if ($baseUrl !== null) {
+            $this->warn('--base-url chỉ ảnh hưởng file lưu trên đĩa. Sitemap công khai luôn dùng domain chuẩn của project.');
+        }
 
         try {
             $generator->ensureStorageRoot();

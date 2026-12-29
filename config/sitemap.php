@@ -34,11 +34,11 @@ return [
 
     'cache_max_age' => (int) env('SITEMAP_CACHE_MAX_AGE', 3600),
 
-    /** URL gốc trong XML toàn cục (vd: https://culaocham.net). Để trống = tự chọn từ domain project. */
+    /** Override URL gốc (vd: https://culaocham.net). Chỉ áp cho project sở hữu host đó. Để trống = tự chọn từ domain project. */
     'canonical_base_url' => env('SITEMAP_CANONICAL_BASE_URL', ''),
 
     /**
-     * Override theo project code (ưu tiên sau canonical_base_url).
+     * Override theo project code (ưu tiên trước canonical_base_url).
      *
      * @var array<string, string>
      */
