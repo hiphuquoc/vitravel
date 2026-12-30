@@ -26,6 +26,8 @@
 /storage/app/stay-crawl-chrome-profile
 /storage/app/credentials.json
 /storage/pail
+/storage/framework/schema-memo-*.json
+/storage/framework/html-cache-stamps/
 /vendor
 _ide_helper.php
 Homestead.json

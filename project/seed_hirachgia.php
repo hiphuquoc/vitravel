@@ -6,7 +6,7 @@
  * ============================================================================
  *
  * Cửa ngõ biển đảo Kiên Giang: tàu cao tốc, đảo Hòn Sơn/Nam Du, Hà Tiên, Phú Quốc.
- * Cụm ferry (hub ferries_hub) — không dùng train. Sân bay VKG (Rạch Giá) lịch hạn chế.
+ * Cụm ferry (hub trains_hub) — không dùng train. Sân bay VKG (Rạch Giá) lịch hạn chế.
  *
  * TAXONOMY: project/README.md §3 — tour_categories region+theme; travel_styles filter.
  * ZONES: Hub trung-tam-rach-gia; GEO ven-bien, hon-son, nam-du, ha-tien, hon-dat-u-minh;
@@ -2997,7 +2997,7 @@ $__hirachgiaSeed = array(
                     'route' => array(
                         'services.hub',
                         array(
-                            'cluster' => 'ferry',
+                            'cluster' => 'train',
                         ),
                     ),
                 ),
@@ -3006,7 +3006,7 @@ $__hirachgiaSeed = array(
                     'route' => array(
                         'services.hub',
                         array(
-                            'cluster' => 'ferry',
+                            'cluster' => 'train',
                         ),
                     ),
                 ),
@@ -3019,7 +3019,7 @@ $__hirachgiaSeed = array(
             'route' => array(
                 'services.hub',
                 array(
-                    'cluster' => 'ferry',
+                    'cluster' => 'train',
                 ),
             ),
         ),
@@ -3518,11 +3518,11 @@ $__hirachgiaSeed = array(
 $__servicesSeed = array(
     'service_clusters' => array(
         array(
-            'code' => 'ferry',
+            'code' => 'train',
             'nav_label' => 'Tàu / Phà',
             'label' => 'Vé tàu cao tốc & nối bến',
             'icon' => 'ship',
-            'hub_key' => 'ferries_hub',
+            'hub_key' => 'trains_hub',
             'sort' => 1,
         ),
         array(
@@ -3560,35 +3560,35 @@ $__servicesSeed = array(
     ),
     'service_categories' => array(
         array(
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'slug' => 'tau-rach-gia-phu-quoc',
             'name' => 'Tàu Rạch Giá — Phú Quốc (SuperDong/PQ Express)',
             'sort' => 1,
             'intro' => 'Tuyến chủ lực ~2,5h.',
         ),
         array(
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'slug' => 'tau-rach-gia-hon-son',
             'name' => 'Tàu Rạch Giá — Hòn Sơn',
             'sort' => 2,
             'intro' => '~1–1,5h.',
         ),
         array(
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'slug' => 'tau-rach-gia-nam-du',
             'name' => 'Tàu Rạch Giá — Nam Du',
             'sort' => 3,
             'intro' => '~2,5–3h.',
         ),
         array(
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'slug' => 'limousine-sgn-rach-gia',
             'name' => 'Limousine SGN → bến Rạch Giá',
             'sort' => 4,
             'intro' => 'Thả đúng giờ trước chuyến tàu.',
         ),
         array(
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'slug' => 'xe-khach-sgn-rach-gia',
             'name' => 'Xe khách SGN — Rạch Giá',
             'sort' => 5,
@@ -3671,7 +3671,7 @@ $__servicesSeed = array(
     'services' => array(
         array(
             'code' => 'ferry-superdong-rg-pq',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-phu-quoc',
             'title' => 'Vé SuperDong Rạch Giá → Phú Quốc',
             'slug' => 've-superdong-rach-gia-phu-quoc',
@@ -3700,7 +3700,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-pqexpress-rg-pq',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-phu-quoc',
             'title' => 'Vé PQ Express Rạch Giá → Phú Quốc',
             'slug' => 've-pq-express-rach-gia-phu-quoc',
@@ -3726,7 +3726,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-rg-pq-round',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-phu-quoc',
             'title' => 'Vé khứ hồi Rạch Giá ↔ Phú Quốc',
             'slug' => 've-khu-hoi-rach-gia-phu-quoc',
@@ -3751,7 +3751,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-hon-son-oneway',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-hon-son',
             'title' => 'Vé tàu Rạch Giá → Hòn Sơn',
             'slug' => 've-tau-rach-gia-hon-son',
@@ -3776,7 +3776,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-hon-son-round',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-hon-son',
             'title' => 'Vé khứ hồi Hòn Sơn',
             'slug' => 've-khu-hoi-hon-son',
@@ -3797,7 +3797,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-nam-du-oneway',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-nam-du',
             'title' => 'Vé tàu Rạch Giá → Nam Du',
             'slug' => 've-tau-rach-gia-nam-du',
@@ -3820,7 +3820,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-limo-sgn-rg',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'limousine-sgn-rach-gia',
             'title' => 'Limousine Sài Gòn → bến Rạch Giá',
             'slug' => 'limousine-sai-gon-ben-rach-gia',
@@ -3848,7 +3848,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-limo-rg-sgn',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'limousine-sgn-rach-gia',
             'title' => 'Limousine Rạch Giá → Sài Gòn',
             'slug' => 'limousine-rach-gia-sai-gon',
@@ -3869,7 +3869,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-bus-sgn-rg',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'xe-khach-sgn-rach-gia',
             'title' => 'Xe khách SGN — Rạch Giá',
             'slug' => 'xe-khach-sai-gon-rach-gia',
@@ -3892,7 +3892,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-pier-transfer',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'limousine-sgn-rach-gia',
             'title' => 'Xe đón bến tàu — khách sạn Rạch Giá',
             'slug' => 'xe-don-ben-tau-rach-gia',
@@ -4157,7 +4157,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-combo-limo-superdong',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'limousine-sgn-rach-gia',
             'title' => 'Combo limousine SGN + SuperDong đi Phú Quốc',
             'slug' => 'combo-limo-superdong-phu-quoc',
@@ -4179,7 +4179,7 @@ $__servicesSeed = array(
         ),
         array(
             'code' => 'ferry-ha-tien-phu-quoc',
-            'cluster' => 'ferry',
+            'cluster' => 'train',
             'category_slug' => 'tau-rach-gia-phu-quoc',
             'title' => 'Tàu Hà Tiên — Phú Quốc (tham khảo)',
             'slug' => 'tau-ha-tien-phu-quoc',
@@ -4401,7 +4401,7 @@ return array_merge(
             'seo_body' => 'Island boats from :brand.',
         ),
     ),
-    'ferries_hub' => array(
+    'trains_hub' => array(
         'vi' => array(
             'seo_body' => 'SuperDong, PQ Express, tàu Hòn Sơn/Nam Du & limousine SGN→bến qua :brand.',
         ),

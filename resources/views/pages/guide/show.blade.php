@@ -4,28 +4,30 @@
 @section('meta_description', $article['excerpt'])
 
 @php
-    $toc = collect($article['content'])
-        ->filter(fn ($b) => in_array($b['type'], ['h2', 'h3']))
-        ->map(fn ($b) => ['id' => $b['id'], 'text' => $b['text'], 'level' => $b['type'] === 'h2' ? 2 : 3])
+    $blocks = array_values(array_filter((array) ($article['content'] ?? []), fn ($b) => is_array($b) && isset($b['type'])));
+    $toc = collect($blocks)
+        ->filter(fn ($b) => in_array($b['type'], ['h2', 'h3'], true))
+        ->map(fn ($b) => ['id' => $b['id'] ?? '', 'text' => $b['text'] ?? '', 'level' => $b['type'] === 'h2' ? 2 : 3])
         ->values()
         ->all();
 
-    $comments = [
-        ['name' => 'Thu Hằng', 'date' => '18/07/2026', 'content' => 'Bài viết rất chi tiết, mình đã đi theo gợi ý tháng 9 và đúng là lúa chín đẹp mê. Cảm ơn tác giả!'],
-        ['name' => 'Hoàng Long', 'date' => '05/07/2026', 'content' => 'Cho mình hỏi cuối tháng 10 còn kịp mùa lúa không ạ?'],
-    ];
+    $comments = collect($comments ?? [])->map(fn ($c) => [
+        'name' => $c->full_name,
+        'date' => optional($c->created_at)?->format('d/m/Y') ?? '',
+        'content' => $c->content,
+    ])->all();
 @endphp
 
 @section('content')
     <div class="blog-page-intro">
         <div class="container-site">
-            <x-layout.breadcrumb :items="array_filter([
+            <x-layout.breadcrumb :items="array_values(array_filter([
                 ['label' => 'Cẩm nang du lịch', 'url' => locale_route('guide.index')],
-                filled($article['countrySlug'] ?? '')
-                    ? ['label' => 'Cẩm nang ' . $article['country'], 'url' => locale_route('guide.country', ['country' => $article['countrySlug']])]
+                filled($article['categorySlug'] ?? '') && filled($article['category'] ?? '')
+                    ? ['label' => $article['category'], 'url' => locale_route('guide.category', ['country' => $article['categorySlug']])]
                     : null,
-                ['label' => $article['category']],
-            ])" class="breadcrumb--page" />
+                ['label' => $article['title']],
+            ]))" class="breadcrumb--page" />
         </div>
 
         <x-shared.detail-gallery
@@ -71,23 +73,23 @@
                     {{-- Box nội dung bài + chia sẻ --}}
                     <article class="blog-panel blog-panel--article">
                         <div class="blog-panel__body prose-travel">
-                            @foreach ($article['content'] as $block)
+                            @foreach ($blocks as $block)
                                 @switch($block['type'])
                                     @case('p')
                                         <p>{!! blog_rich_text($block['text'] ?? '') !!}</p>
                                         @break
 
                                     @case('h2')
-                                        <h2 id="{{ $block['id'] }}">{!! blog_rich_text($block['text'] ?? '') !!}</h2>
+                                        <h2 id="{{ $block['id'] ?? '' }}">{!! blog_rich_text($block['text'] ?? '') !!}</h2>
                                         @break
 
                                     @case('h3')
-                                        <h3 id="{{ $block['id'] }}">{!! blog_rich_text($block['text'] ?? '') !!}</h3>
+                                        <h3 id="{{ $block['id'] ?? '' }}">{!! blog_rich_text($block['text'] ?? '') !!}</h3>
                                         @break
 
                                     @case('ul')
                                         <ul>
-                                            @foreach ($block['items'] as $li)
+                                            @foreach ((array) ($block['items'] ?? []) as $li)
                                                 <li>{!! blog_rich_text($li) !!}</li>
                                             @endforeach
                                         </ul>
@@ -95,7 +97,7 @@
 
                                     @case('ol')
                                         <ol>
-                                            @foreach ($block['items'] as $li)
+                                            @foreach ((array) ($block['items'] ?? []) as $li)
                                                 <li>{!! blog_rich_text($li) !!}</li>
                                             @endforeach
                                         </ol>
@@ -129,25 +131,31 @@
                                         @break
 
                                     @case('links')
-                                        <div class="blog-inline-links">
-                                            <p class="blog-inline-links__title">{{ $block['title'] }}</p>
-                                            <ul class="blog-inline-links__list">
-                                                @foreach ($block['links'] as $link)
-                                                    @php
-                                                        $routeName = $link['route'][0] ?? null;
-                                                        $routeParams = $link['route'][1] ?? [];
-                                                        $href = ($routeName && $routeName !== '#')
-                                                            ? route($routeName, is_array($routeParams) ? $routeParams : [])
-                                                            : '#';
-                                                    @endphp
-                                                    <li>
-                                                        <a href="{{ $href }}" class="blog-inline-links__link">
-                                                            <x-icon name="arrow-right" class="size-3.5" /> {{ $link['label'] }}
-                                                        </a>
-                                                    </li>
-                                                @endforeach
-                                            </ul>
-                                        </div>
+                                        @php
+                                            $inlineLinks = [];
+                                            foreach ((array) ($block['links'] ?? []) as $link) {
+                                                $href = is_array($link) ? blog_inline_link_url($link) : null;
+                                                if ($href !== null && filled($link['label'] ?? null)) {
+                                                    $inlineLinks[] = ['href' => $href, 'label' => $link['label']];
+                                                }
+                                            }
+                                        @endphp
+                                        @if ($inlineLinks !== [])
+                                            <div class="blog-inline-links">
+                                                @if (filled($block['title'] ?? null))
+                                                    <p class="blog-inline-links__title">{{ $block['title'] }}</p>
+                                                @endif
+                                                <ul class="blog-inline-links__list">
+                                                    @foreach ($inlineLinks as $link)
+                                                        <li>
+                                                            <a href="{{ $link['href'] }}" class="blog-inline-links__link">
+                                                                <x-icon name="arrow-right" class="size-3.5" /> {{ $link['label'] }}
+                                                            </a>
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        @endif
                                         @break
                                 @endswitch
                             @endforeach
@@ -343,5 +351,5 @@
         </div>
     </div>
 
-    {!! schema_ld(schema()->article($article, locale_route('guide.show', ['country' => $article['countrySlug'], 'slug' => $article['slug']]))) !!}
+    {!! schema_ld(schema()->article($article, canonical_url())) !!}
 @endsection

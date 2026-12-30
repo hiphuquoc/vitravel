@@ -887,7 +887,7 @@ Không làm trong phase đầu: checkout Booking, giá realtime, nguồn Airbnb/
 | 9.1 | `ViewDataService` overlay facts từ property | `StayCatalogFacts` khi flag bật |
 | 9.2 | `servicesForListing` join `stayProperty.property_type` | Khi catalog enabled |
 | 9.3 | Related stays: FK + M2M category + cùng `stay_area_id` | Không trống khi chỉ M2M |
-| 9.4 | Cache key có `stay_property.updated_at` | `stayHtmlCacheStamp` |
+| 9.4 | HTML cache tự vô hiệu khi catalog `stay_*` thay đổi | `HtmlCacheInvalidator` |
 
 **Done khi:** sửa catalog 1 field hiện trên mọi projection; SEO local không đổi.
 

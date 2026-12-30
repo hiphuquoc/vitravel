@@ -112,6 +112,52 @@ final class ListingChrome
             'seedHasMore' => false,
         ];
 
-        return array_merge($base, $overrides);
+        $listing = array_merge($base, $overrides);
+        page_seo()->image(is_string($listing['banner']) ? $listing['banner'] : null);
+
+        return $listing;
+    }
+
+    /** Các query param mà trang listing đọc khi render. */
+    public const QUERY_KEYS = ['sort', 'min_price', 'max_price', 'duration', 'style', 'country', 'type', 'category', 'property_type', 'price_range', 'amenity', 'star', 'destination'];
+
+    /**
+     * Bộ lọc ban đầu lấy từ query string (link chia sẻ, form tìm tour ở hero).
+     *
+     * @param  array<string, mixed>  $listing
+     * @return array<string, list<string>>
+     */
+    public static function initialFilters(array $listing): array
+    {
+        $allowed = [
+            'duration' => array_keys((array) $listing['durations']),
+            'style' => array_keys((array) $listing['styles']),
+            'country' => array_column((array) $listing['countries'], 'slug'),
+            'type' => array_column((array) $listing['types'], 'slug'),
+            'category' => array_column((array) $listing['categories'], 'slug'),
+            'property_type' => array_column((array) $listing['propertyTypes'], 'slug'),
+            'price_range' => array_keys((array) $listing['priceRanges']),
+            'amenity' => array_keys((array) $listing['amenities']),
+            'star' => array_keys((array) $listing['stars']),
+        ];
+
+        $out = [];
+        foreach ($allowed as $key => $options) {
+            $raw = request()->query($key);
+            if ($raw === null || $options === []) {
+                continue;
+            }
+            $options = array_map('strval', $options);
+            $locked = array_map('strval', (array) ($listing['filterDefaults'][$key] ?? []));
+            $values = array_values(array_unique(array_filter(
+                array_map('strval', array_filter((array) $raw, 'is_scalar')),
+                static fn (string $v): bool => in_array($v, $options, true) && ! in_array($v, $locked, true),
+            )));
+            if ($values !== []) {
+                $out[$key] = $values;
+            }
+        }
+
+        return $out;
     }
 }

@@ -1,13 +1,14 @@
 {{--
-  Khối featured trang chủ: skeleton compact (carousel) + listingGrid lazy IO.
-  Không chặn SSR chrome; fetch khi gần viewport.
+  Khối featured trang chủ: render sẵn trên server để bot đọc được link nội bộ
+  và không cần thêm request AJAX.
 --}}
 @props([
-    'endpoint',
+    'endpoint' => '',
     'params' => [],
     'kind' => 'tour', // tour | cruise | service
     'limit' => 12,
     'skeletonCount' => 4,
+    'items' => null,
 ])
 
 @php
@@ -21,6 +22,21 @@
     $params['limit'] = $params['limit'] ?? $limit;
 @endphp
 
+@if (is_array($items))
+<div class="home-featured">
+    <div class="listing-results home-featured__results">
+        <div data-listing-mount="1">
+            @include('partials.listing-cards', [
+                'items' => array_values($items),
+                'kind' => $kind,
+                'variant' => 'compact',
+                'isAppend' => false,
+                'animate' => false,
+            ])
+        </div>
+    </div>
+</div>
+@else
 <div
     class="home-featured"
     x-data="listingGrid(@js([
@@ -60,3 +76,4 @@
         />
     </div>
 </div>
+@endif

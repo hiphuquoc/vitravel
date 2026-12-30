@@ -342,7 +342,9 @@ Route::prefix('v1/admin')->group(function () {
             Route::post('/cache/clear', [CacheApiController::class, 'clear']);
             Route::post('/cache/clear-batch', [CacheApiController::class, 'clearBatch']);
             Route::post('/cache/finish', [CacheApiController::class, 'finish']);
+            Route::get('/listing-hubs', [ListingHubApiController::class, 'index']);
             Route::get('/listing-hubs/{hubKey}', [ListingHubApiController::class, 'show']);
+            Route::patch('/listing-hubs/{hubKey}/status', [ListingHubApiController::class, 'status']);
             Route::put('/listing-hubs/{hubKey}', [ListingHubApiController::class, 'update']);
         });
     });

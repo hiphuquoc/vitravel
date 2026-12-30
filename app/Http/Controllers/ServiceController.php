@@ -39,8 +39,8 @@ class ServiceController extends Controller
                 'title' => $hub['title'] ?? 'Dịch vụ',
                 'subtitle' => $hub['subtitle'] ?? '',
                 'seoBody' => $hub['seoBody'] ?? '',
-                'seoTitle' => $hub['seoTitle'] ?: seo_page_title($hub['title'] ?? 'Dịch vụ'),
-                'seoDescription' => $hub['seoDescription'] ?? ($hub['subtitle'] ?? ''),
+                'seoTitle' => ($hub['seoTitle'] ?? '') ?: seo_page_title($hub['title'] ?? 'Dịch vụ'),
+                'seoDescription' => ($hub['seoDescription'] ?? '') ?: ($hub['subtitle'] ?? ''),
                 'banner' => $hub['listingBanner'] ?? null,
                 'bannerSrcset' => $hub['listingBannerSrcset'] ?? null,
                 'breadcrumbs' => [['label' => $hub['navLabel'] ?? $hub['title']]],
@@ -63,7 +63,7 @@ class ServiceController extends Controller
                 'amenities' => $isStay ? $this->stayAmenities() : [],
                 'stars' => $isStay ? $this->stayStars() : [],
                 'faqs' => $this->data->serviceListingFaqs(),
-                'faqTitle' => 'Câu hỏi thường gặp về '.strtolower((string) ($hub['title'] ?? 'dịch vụ')),
+                'faqTitle' => 'Câu hỏi thường gặp về '.mb_strtolower((string) ($hub['title'] ?? 'dịch vụ')),
                 'schemaItems' => $this->data->serviceSchemaItems($cluster),
                 'schemaName' => seo_page_title($hub['title'] ?? 'Dịch vụ'),
             ], ListingSeed::fromServiceListing($seedRes, $seedLimit)));
@@ -101,8 +101,8 @@ class ServiceController extends Controller
                 'title' => $name,
                 'subtitle' => $cat['subtitle'] ?? ($cat['intro'] ?? ''),
                 'seoBody' => $cat['seoBody'] ?? ($cat['intro'] ?? ''),
-                'seoTitle' => $cat['seoTitle'] ?: seo_page_title($name.' — '.($hub['title'] ?? 'Dịch vụ')),
-                'seoDescription' => $cat['seoDescription'] ?: apply_site_brand($cat['subtitle'] ?? ('Tuyển chọn '.strtolower($name).' — đặt qua chuyên gia bản địa :brand.')),
+                'seoTitle' => ($cat['seoTitle'] ?? '') ?: seo_page_title($name.' — '.($hub['title'] ?? 'Dịch vụ')),
+                'seoDescription' => ($cat['seoDescription'] ?? '') ?: apply_site_brand(($cat['subtitle'] ?? '') ?: ('Tuyển chọn '.mb_strtolower($name).' — đặt qua chuyên gia bản địa :brand.')),
                 'banner' => $cat['banner'] ?? ($cat['imageHero'] ?? null),
                 'bannerSrcset' => $cat['bannerSrcset'] ?? ($cat['imageSrcset'] ?? null),
                 'breadcrumbs' => [
@@ -131,7 +131,7 @@ class ServiceController extends Controller
                 'amenities' => $isStay ? $this->stayAmenities() : [],
                 'stars' => $isStay ? $this->stayStars() : [],
                 'faqs' => $this->data->serviceListingFaqs(),
-                'faqTitle' => 'Câu hỏi thường gặp về '.strtolower($name),
+                'faqTitle' => 'Câu hỏi thường gặp về '.mb_strtolower($name),
                 'schemaItems' => $this->data->serviceSchemaItems($cluster, $category),
                 'schemaName' => seo_page_title($name),
                 'ratingMeta' => 'Đánh giá từ khách hàng đã chọn '.$name,
@@ -143,8 +143,6 @@ class ServiceController extends Controller
 
     public function show(string $cluster, string $category, string $slug)
     {
-        $bust = $cluster === 'stay' ? $this->data->stayHtmlCacheStamp($slug, $cluster) : null;
-
         return $this->cachedHtmlResponse(function () use ($cluster, $category, $slug) {
             $this->assertCluster($cluster);
             $service = $this->data->service($slug, $cluster);
@@ -155,9 +153,10 @@ class ServiceController extends Controller
             $expectedCategory = (string) ($service['categorySlug'] ?? '');
             // Chỉ so khớp danh mục khi dịch vụ còn gắn category DB.
             // Dịch vụ gắn trực tiếp hub (không category) → URL 2 tầng hub/slug vẫn hợp lệ.
-            if ($expectedCategory !== '' && $expectedCategory !== $category) {
+            if (! page_seo()->entry() && $expectedCategory !== '' && $expectedCategory !== $category) {
                 abort(404);
             }
+            page_seo()->image($service['imageDetail'] ?? $service['image'] ?? null);
 
             return view('pages.services.show', [
                 'cluster' => $cluster,
@@ -165,7 +164,7 @@ class ServiceController extends Controller
                 'related' => [],
                 'hub' => $this->data->serviceHub($cluster),
             ])->render();
-        }, [], false, $bust);
+        });
     }
 
     protected function stayPropertyTypes(): array

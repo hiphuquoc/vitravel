@@ -6,13 +6,14 @@ namespace App\Http\Middleware;
 
 use App\Models\Project;
 use App\Models\ProjectDomain;
+use App\Support\HubRegistry;
 use App\Support\ProjectContext;
 use App\Support\ProjectHostResolver;
 use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\Schema;
+use App\Support\SchemaMemo;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,7 +25,10 @@ class ResolveProjectFromHost
             return $next($request);
         }
 
-        if (! Schema::hasTable('projects')) {
+        SchemaMemo::enable();
+        $this->sanitizeQuery($request);
+
+        if (! SchemaMemo::hasTable('projects')) {
             return $next($request);
         }
 
@@ -66,13 +70,46 @@ class ResolveProjectFromHost
             $request->attributes->set('project_base_url', $root);
         }
 
-        $response = $next($request);
+        HubRegistry::enablePublicScope($project !== null && ! $request->is('he-thong', 'he-thong/*', 'admin', 'admin/*'));
+        try {
+            $response = $next($request);
+        } finally {
+            HubRegistry::enablePublicScope(false);
+        }
 
         if ($project) {
             $this->rewriteProjectUrls($response, $project, $root);
         }
 
+        if ($request->is('api/*', 'currency/*', 'leads/*')) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         return $response;
+    }
+
+    /** Bỏ query dạng mảng ở các tham số vô hướng để tránh lỗi 500 khi ép kiểu. */
+    private function sanitizeQuery(Request $request): void
+    {
+        if ($request->is('api/v1/*')) {
+            return;
+        }
+        $listKeys = ['category', 'country', 'type', 'duration', 'style', 'property_type', 'price_range', 'amenity', 'star'];
+        foreach ($request->query->all() as $key => $value) {
+            if (! is_array($value)) {
+                continue;
+            }
+            if (in_array($key, $listKeys, true)) {
+                $request->query->set($key, array_values(array_filter($value, 'is_scalar')));
+            } else {
+                $request->query->remove($key);
+            }
+        }
+        foreach ($request->cookies->all() as $key => $value) {
+            if (is_array($value)) {
+                $request->cookies->remove($key);
+            }
+        }
     }
 
     private function canonicalRedirect(Request $request, string $root): ?Response
@@ -140,7 +177,7 @@ class ResolveProjectFromHost
 
         if ($host !== '') {
             foreach (ProjectHostResolver::hostAliases($host) as $tryHost) {
-                if (Schema::hasTable('project_domains')) {
+                if (SchemaMemo::hasTable('project_domains')) {
                     $domain = ProjectDomain::query()
                         ->where('domain', $tryHost)
                         ->with(['project' => fn ($q) => $q->where('is_active', true)])
@@ -151,7 +188,7 @@ class ResolveProjectFromHost
                     }
                 }
 
-                if (Schema::hasColumn('projects', 'primary_domain')) {
+                if (SchemaMemo::hasColumn('projects', 'primary_domain')) {
                     $byPrimary = Project::query()
                         ->active()
                         ->where('primary_domain', $tryHost)

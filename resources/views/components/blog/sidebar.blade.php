@@ -6,17 +6,25 @@
 ])
 
 @php
-    $countries = array_values(array_filter(view_data()->countries(), fn ($c) => $c['slug'] !== 'tour-ket-hop'));
+    $categorySlugs = array_column($categories, 'slug');
+    $countries = array_values(array_filter(
+        view_data()->guideCountries(),
+        fn ($c) => $c['slug'] !== 'tour-ket-hop' && ! in_array($c['slug'], $categorySlugs, true),
+    ));
+    $emptyCategories = \App\Services\PageSeo::emptyCategories()['blog_category'] ?? [];
+    $categories = array_values(array_filter($categories, fn ($cat) => ! isset($emptyCategories[(int) ($cat['id'] ?? 0)])));
 @endphp
 
 <aside {{ $attributes->merge(['class' => 'blog-sidebar']) }} aria-label="Thông tin thêm">
+    @if (count($categories) || count($countries))
     <div class="blog-sidebar__card">
+        @if (count($categories))
         <section class="blog-sidebar__section">
             <h2 class="blog-sidebar__title">Danh mục cẩm nang</h2>
             <div class="blog-sidebar__tags" role="list">
                 @foreach ($categories as $cat)
-                    @if (filled($cat['countrySlug']))
-                        <a href="{{ locale_route('guide.country', ['country' => $cat['slug']]) }}"
+                    @if (filled($cat['slug'] ?? null) && (filled($cat['countrySlug'] ?? null) || filled($cat['slugFull'] ?? null)))
+                        <a href="{{ seo_link($cat, 'guide.category', ['country' => $cat['slug']]) }}"
                             role="listitem"
                             @class([
                                 'blog-sidebar__tag',
@@ -30,14 +38,16 @@
                 @endforeach
             </div>
         </section>
+        @endif
 
         @if (count($countries))
             <section class="blog-sidebar__section">
-                <h2 class="blog-sidebar__title">Theo quốc gia</h2>
+                <h2 class="blog-sidebar__title">Theo điểm đến</h2>
                 <ul class="blog-sidebar__menu">
                     @foreach ($countries as $c)
                         <li>
                             <a href="{{ locale_route('guide.country', ['country' => $c['slug']]) }}"
+                                rel="nofollow"
                                 class="blog-sidebar__nav-link">
                                 <span class="blog-sidebar__nav-label">{{ $c['name'] }}</span>
                             </a>
@@ -47,6 +57,7 @@
             </section>
         @endif
     </div>
+    @endif
 
     @if (count($contentTags))
         <div class="blog-sidebar__card">
@@ -54,7 +65,7 @@
                 <h2 class="blog-sidebar__title">Chủ đề</h2>
                 <div class="blog-sidebar__tags" role="list">
                     @foreach ($contentTags as $tag)
-                        <a href="#" class="blog-sidebar__tag" role="listitem">{{ $tag }}</a>
+                        <a href="{{ locale_route('search', ['q' => $tag]) }}" rel="nofollow" class="blog-sidebar__tag" role="listitem">{{ $tag }}</a>
                     @endforeach
                 </div>
             </section>
@@ -67,7 +78,7 @@
                 <h2 class="blog-sidebar__title">Từ khoá phổ biến</h2>
                 <div class="blog-sidebar__tags" role="list">
                     @foreach ($keywords as $kw)
-                        <a href="#" class="blog-sidebar__tag blog-sidebar__tag--soft" role="listitem">{{ $kw }}</a>
+                        <a href="{{ locale_route('search', ['q' => $kw]) }}" rel="nofollow" class="blog-sidebar__tag blog-sidebar__tag--soft" role="listitem">{{ $kw }}</a>
                     @endforeach
                 </div>
             </section>

@@ -20,8 +20,6 @@ class Service extends Model
 
     public const CLUSTER_TRAIN = 'train';
 
-    public const CLUSTER_FERRY = 'ferry';
-
     public const CLUSTER_FLIGHT = 'flight';
 
     public const CLUSTER_STAY = 'stay';
@@ -33,7 +31,6 @@ class Service extends Model
     /** Cụm di chuyển / máy bay — không gắn điểm đến (country). */
     public const CLUSTERS_WITHOUT_DESTINATION = [
         self::CLUSTER_TRAIN,
-        self::CLUSTER_FERRY,
         self::CLUSTER_FLIGHT,
     ];
 

@@ -118,13 +118,16 @@ class VerifySitemapCommand extends Command
         preg_match_all('#/sitemap/'.preg_quote($locale, '#').'/([^<]+)\.xml#', $xml, $matches);
         /** @var list<string> $found */
         $found = $matches[1] ?? [];
+        // team_hub trùng /doi-ngu trong pages.xml nên được gộp vào pages.
+        if (in_array('pages', $found, true) && in_array('/doi-ngu', array_column((array) config('sitemap.static_paths', []), 'path'), true)) {
+            $found[] = 'team_hub-1';
+        }
 
         $groups = [
             'Tour' => ['hub' => 'tours_hub', 'categories' => ['country', 'tour_category'], 'items' => ['package_tour']],
             'Du thuyền' => ['hub' => 'cruises_hub', 'categories' => ['cruise_type'], 'items' => ['package_cruise']],
             'Cẩm nang' => ['hub' => 'guide_hub', 'categories' => ['blog_category'], 'items' => ['article']],
-            'Vé tàu' => ['hub' => 'trains_hub', 'categories' => ['service_category_train'], 'items' => ['service_train']],
-            'Tàu/xe đảo' => ['hub' => 'ferries_hub', 'categories' => ['service_category_ferry'], 'items' => ['service_ferry']],
+            'Di chuyển' => ['hub' => 'trains_hub', 'categories' => ['service_category_train'], 'items' => ['service_train']],
             'Vé máy bay' => ['hub' => 'flights_hub', 'categories' => ['service_category_flight'], 'items' => ['service_flight']],
             'Lưu trú (KS)' => ['hub' => 'stays_hub', 'categories' => ['service_category_stay'], 'items' => ['service_stay']],
             'Vui chơi' => ['hub' => 'experiences_hub', 'categories' => ['service_category_experience'], 'items' => ['service_experience']],

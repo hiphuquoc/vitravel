@@ -56,29 +56,20 @@ class GuideController extends Controller
 
     public function show(string $country, string $slug)
     {
-        return $this->cachedHtmlResponse(function () use ($country, $slug) {
+        return $this->cachedHtmlResponse(function () use ($slug) {
             $article = $this->data->article($slug) ?? abort(404);
 
-            $relatedSource = $article['categorySlug'] ?? $article['countrySlug'] ?? $country;
-            $relatedPool = $this->data->articlesByCategorySlug($relatedSource);
-            if ($relatedPool === []) {
-                $relatedPool = $this->data->articlesByCountry($relatedSource);
-            }
-            if ($relatedPool === []) {
-                $relatedPool = $this->data->articles();
-            }
-            $related = array_slice(
-                array_values(array_filter(
-                    $relatedPool,
-                    fn ($a) => ($a['slug'] ?? '') !== $slug
-                )),
-                0,
-                2
-            );
+            page_seo()->image($article['imageDetail'] ?? $article['image'] ?? null);
+            page_seo()->type('article');
+
+            $comments = filled($article['id'] ?? null)
+                ? \App\Models\Comment::query()->approved()->where('article_id', $article['id'])->latest()->limit(20)->get()
+                : collect();
 
             return view('pages.guide.show', [
                 'article' => $article,
-                'related' => $related,
+                'related' => $this->data->relatedArticles($article, 2),
+                'comments' => $comments,
                 'categories' => $this->data->blogCategories(),
                 'keywords' => $this->data->popularKeywords(),
             ])->render();

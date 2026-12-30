@@ -40,7 +40,7 @@ class SitemapController extends Controller
         $base = $project instanceof Project
             ? ProjectHostResolver::baseUrlForRequest($project, $request)
             : rtrim($request->getSchemeAndHttpHost(), '/');
-        $body = "User-agent: *\nDisallow:\n\nSitemap: {$base}/sitemap.xml\n";
+        $body = "User-agent: *\nDisallow: /currency/\nDisallow: /leads/\n\nSitemap: {$base}/sitemap.xml\n";
 
         return response($body, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -125,6 +125,7 @@ class SitemapController extends Controller
         $headers = [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age='.(int) config('sitemap.cache_max_age', 3600),
+            'Vary' => 'Accept-Encoding',
         ];
 
         $accept = (string) request()->header('Accept-Encoding', '');
@@ -134,7 +135,6 @@ class SitemapController extends Controller
                 return response($gzipped, 200, $headers + [
                     'Content-Encoding' => 'gzip',
                     'Content-Length' => (string) strlen($gzipped),
-                    'Vary' => 'Accept-Encoding',
                 ]);
             }
         }

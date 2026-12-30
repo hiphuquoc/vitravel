@@ -65,6 +65,12 @@ class Language extends Model
             return static::$memoIds[$code];
         }
 
+        if (! app()->runningInConsole()) {
+            $id = static::byCode($code)?->id;
+
+            return static::$memoIds[$code] = $id !== null ? (int) $id : null;
+        }
+
         return static::$memoIds[$code] = Cache::remember("language:id:{$code}", 3600, function () use ($code) {
             return static::query()->where('code', $code)->value('id');
         });
@@ -77,14 +83,28 @@ class Language extends Model
             return null;
         }
 
-        return self::active()->firstWhere('code', $code)
-            ?? static::query()->where('code', $code)->first();
+        $found = self::active()->firstWhere('code', $code);
+        if ($found) {
+            return $found;
+        }
+        if (! app()->runningInConsole()) {
+            return self::listAll()->firstWhere('code', $code);
+        }
+
+        return static::query()->where('code', $code)->first();
     }
 
     public static function default(): ?self
     {
         if (static::$memoDefault !== null) {
             return static::$memoDefault;
+        }
+
+        if (! app()->runningInConsole()) {
+            $all = self::listAll();
+
+            return static::$memoDefault = $all->firstWhere('is_default', true)
+                ?? $all->firstWhere('code', config('language.default_code', 'vi'));
         }
 
         $row = self::rememberRows('languages:default:v2', function () {
@@ -101,6 +121,12 @@ class Language extends Model
             return static::$memoDefaultId;
         }
 
+        if (! app()->runningInConsole()) {
+            $id = static::default()?->id ?? self::listAll()->firstWhere('code', 'vi')?->id;
+
+            return static::$memoDefaultId = $id !== null ? (int) $id : null;
+        }
+
         return static::$memoDefaultId = Cache::remember('language:default_id', 3600, function () {
             return static::default()?->id
                 ?? static::query()->where('code', 'vi')->value('id');
@@ -111,6 +137,10 @@ class Language extends Model
     {
         if (static::$memoDefaultCode !== null) {
             return static::$memoDefaultCode;
+        }
+
+        if (! app()->runningInConsole()) {
+            return static::$memoDefaultCode = (string) (static::default()?->code ?? config('language.default_code', 'vi'));
         }
 
         return static::$memoDefaultCode = Cache::remember('language:default_code', 3600, function () {
@@ -183,6 +213,10 @@ class Language extends Model
             return static::$memoActive;
         }
 
+        if (! app()->runningInConsole()) {
+            return static::$memoActive = self::listAll()->filter(fn (self $l) => $l->is_active)->values();
+        }
+
         return static::$memoActive = self::hydrateMany(
             self::rememberRows('languages:active:v2', fn () => self::where('is_active', 1)->orderBy('sort')->get())
         );
@@ -190,7 +224,7 @@ class Language extends Model
 
     public static function listAll(): Collection
     {
-        return self::hydrateMany(
+        return static::$memoAll ??= self::hydrateMany(
             self::rememberRows('languages:all:v2', fn () => self::orderBy('sort')->get())
         );
     }

@@ -99,6 +99,10 @@ Lệnh quản lý domain:
 | Xóa | `php artisan project:domain hicatba --remove=…` |
 | Đặt primary | `php artisan project:domain hicatba --primary=hicatba.com` |
 
+Trên production, domain chuẩn ưu tiên domain thật trước các domain `.dev`. Khi tạo dự án mới trên production mà không truyền `--domain`, `project:ensure` chọn domain thật làm primary.
+
+Mọi dự án dùng chung 9 hub. Hub không dùng được tắt riêng cho từng dự án và lưu trong `projects.config.disabled_hubs`; xem [`19-hub-structure.md`](19-hub-structure.md).
+
 ---
 
 ## 2. Public đổi dự án — vì sao trước dễ “không đổi được”

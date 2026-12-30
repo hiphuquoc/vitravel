@@ -7,7 +7,7 @@ Chưa có file Lighthouse riêng trong `optimize/` — checklist dưới đây *
 | Hạng mục | Trạng thái |
 |----------|------------|
 | HTML cache (`RendersWithHtmlCache`) | Có |
-| Related: skeleton + AJAX lazy (`detail-related`) | Có |
+| Related: SSR card compact (`detail-related` + `relatedForDetail()`) | Có |
 | Gallery dùng `detail-gallery` chung | Có (hưởng thumb seed / sizes) |
 | Reviews: `testimonials(limit: 3)` | Có |
 

@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StayTaxon extends Model
 {
+    protected $table = 'stay_taxons';
+
     protected $fillable = [
         'group', 'code', 'stay_area_id', 'service_category_id',
         'filter_url', 'source', 'sort', 'is_active', 'create_page', 'meta',

@@ -3,7 +3,42 @@
 ])
 
 @if ($rooms !== [])
-    <section id="phong" class="detail-section" aria-label="Hạng phòng" x-data="stayRooms(@js($rooms))">
+    @php
+        // Modal chỉ cần một phần dữ liệu phòng; bảng giá đã render sẵn ở server.
+        $modalKeys = array_flip([
+            'name', 'unitTypeLabel', 'photos', 'displayTags', 'highlights', 'sizeSqm', 'capacity', 'beds',
+            'bedLabel', 'view', 'bathroomCount', 'smoking', 'smokingAllowed', 'scarcityActive',
+            'scarcityTemplate', 'comfortScore', 'comfortReviews', 'description', 'amenityGroups', 'priceFormatted',
+        ]);
+        $modalRooms = array_map(static function ($room) use ($modalKeys) {
+            $out = array_filter(
+                array_intersect_key((array) $room, $modalKeys),
+                static fn ($v) => $v !== null && $v !== '' && $v !== [],
+            );
+            if (! empty($out['displayTags'])) {
+                unset($out['highlights']);
+            } else {
+                unset($out['displayTags']);
+            }
+            if (isset($out['photos'])) {
+                $out['photos'] = array_map(static fn ($p) => array_filter([
+                    'url' => $p['url'] ?? null,
+                    'alt' => $p['alt'] ?? null,
+                ]), array_values((array) $out['photos']));
+            }
+            if (isset($out['beds'])) {
+                $out['beds'] = array_map(static fn ($b) => ['items' => array_map(
+                    static fn ($i) => ['label' => $i['label'] ?? null],
+                    array_values((array) ($b['items'] ?? [])),
+                )], array_values((array) $out['beds']));
+            }
+
+            return $out;
+        }, array_values($rooms));
+        $rooms = array_values($rooms);
+    @endphp
+    <section id="phong" class="detail-section" aria-label="Hạng phòng" x-data="stayRooms(JSON.parse(document.getElementById('stay-rooms-data').textContent))">
+        <script type="application/json" id="stay-rooms-data">{!! json_encode($modalRooms, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
         <h2 class="detail-section__title">Hạng phòng &amp; giá</h2>
         <div class="stay-rooms">
             @foreach ($rooms as $i => $room)
@@ -15,7 +50,18 @@
                     $displayTags = ! empty($room['displayTags'])
                         ? $room['displayTags']
                         : (! empty($room['highlights']) ? $room['highlights'] : []);
-                    $allRates = $room['rateOptions'] ?? [];
+                    $allRates = [];
+                    foreach ((array) ($room['rateOptions'] ?? []) as $rateOption) {
+                        if (! filled($rateOption['priceFormatted'] ?? null) && ! filled($rateOption['priceTotalFormatted'] ?? null)) {
+                            continue;
+                        }
+                        $allRates[md5((string) json_encode(array_intersect_key((array) $rateOption, array_flip([
+                            'priceFormatted', 'priceTotalFormatted', 'priceStrikeFormatted', 'taxesIncluded', 'savePercent',
+                            'dealLabel', 'mealsDetail', 'breakfastLabel', 'breakfastIncluded', 'cancellationRefundable',
+                            'cancellationTitle', 'cancellationDescription', 'prepaymentTitle', 'prepaymentDescription',
+                        ]))))] ??= $rateOption;
+                    }
+                    $allRates = array_values($allRates);
                     $hasFallbackRate = $allRates === [] && ! empty($room['priceFormatted']);
                 @endphp
                 <article class="stay-hprt stay-hprt--clickable" @click="handleCardClick($event, {{ $i }})">
@@ -210,7 +256,7 @@
                                             </div>
                                         @endif
                                     </div>
-                                    <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom('{{ addslashes($room['name']) }}')">Đặt phòng</button>
+                                    <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom(rooms[{{ $i }}].name)">Đặt phòng</button>
                                 </div>
                             </div>
                         @empty
@@ -222,7 +268,7 @@
                                     </div>
                                     <div class="stay-hprt__offer">
                                         <div class="stay-hprt__conds"></div>
-                                        <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom('{{ addslashes($room['name']) }}')">Đặt phòng</button>
+                                        <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom(rooms[{{ $i }}].name)">Đặt phòng</button>
                                     </div>
                                 </div>
                             @else
@@ -237,7 +283,7 @@
                                                 <span>Chưa có bảng giá cố định cho hạng này</span>
                                             </div>
                                         </div>
-                                        <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom('{{ addslashes($room['name']) }}')">Đặt phòng</button>
+                                        <button type="button" class="btn-primary stay-hprt__cta" @click.stop="bookRoom(rooms[{{ $i }}].name)">Đặt phòng</button>
                                     </div>
                                 </div>
                             @endif

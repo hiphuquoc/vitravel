@@ -99,7 +99,7 @@
             'items' => $lightboxItems,
             'total' => $lightboxTotal,
             'hasMore' => true,
-            'fetchUrl' => route('api.detail-gallery'),
+            'fetchUrl' => route('api.detail-gallery', ['locale' => current_locale()]),
             'entity' => (string) $entityType,
             'entityId' => (int) $entityId,
             'fetchOffset' => count($lightboxItems),

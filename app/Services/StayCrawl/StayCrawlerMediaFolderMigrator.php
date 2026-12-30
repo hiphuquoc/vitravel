@@ -141,7 +141,7 @@ final class StayCrawlerMediaFolderMigrator
 
         MediaAttachment::query()
             ->where('role', 'cover')
-            ->where('mediable_type', Service::class)
+            ->where('mediable_type', (new Service)->getMorphClass())
             ->whereIn('mediable_id', $serviceIds)
             ->pluck('media_id')
             ->each(function ($id) use (&$ids): void {

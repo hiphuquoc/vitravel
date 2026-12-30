@@ -141,7 +141,7 @@ Tách entity khỏi `packages` — phục vụ 5 hub SEO độc lập (vé tàu,
 | `service_translations` | `title`, `location_label`, `summary`, highlights/inclusions/exclusions/notes (JSON), `content` |
 | `service_options` + `service_option_translations` | Biến thể / hạng; có thể gắn `price_variants.source = service_option` |
 
-Config: `config/services_catalog.php` (`clusters`, `hub_to_cluster`); hub copy/SEO defaults trong `config/seo.php` → `hubs`.
+Config: `config/services_catalog.php` (`clusters`, `hub_to_cluster`); hub copy/SEO defaults trong `config/seo.php` → `hubs`. Giá trị `cluster` hợp lệ là `train`, `flight`, `stay`, `experience`, `other`. Hub đã tắt của dự án lưu trong `projects.config.disabled_hubs` ([`19-hub-structure.md`](19-hub-structure.md)).
 
 Seed: keys `service_clusters`, `service_categories`, `services`, `service_listing_faqs` trong `project/seed_{name}.php`. Seeder: **`ServiceCatalogSeeder`** (sau `ContentSeeder`, trước `TourCategorySeeder`).
 

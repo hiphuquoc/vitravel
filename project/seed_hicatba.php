@@ -2938,7 +2938,7 @@ $__hicatbaSeed = array(
 /* ── company + catalogue dịch vụ (gom trong seed dự án — 1 file / 1 PROJECT_SEED) ── */
 $__servicesSeed = [
     'service_clusters' => [
-        ['code' => 'ferry', 'nav_label' => 'Ra đảo', 'label' => 'Tàu cao tốc, phà & xe kết nối', 'icon' => 'ship', 'hub_key' => 'ferries_hub', 'sort' => 1],
+        ['code' => 'train', 'nav_label' => 'Ra đảo', 'label' => 'Tàu cao tốc, phà & xe kết nối', 'icon' => 'ship', 'hub_key' => 'trains_hub', 'sort' => 1],
         ['code' => 'flight', 'nav_label' => 'Máy bay & đưa đón', 'label' => 'Vé máy bay & đưa đón cửa ngõ', 'icon' => 'plane', 'hub_key' => 'flights_hub', 'sort' => 2],
         ['code' => 'stay', 'nav_label' => 'Lưu trú', 'label' => 'Du thuyền, bungalow nổi & homestay', 'icon' => 'building', 'hub_key' => 'stays_hub', 'sort' => 3],
         ['code' => 'experience', 'nav_label' => 'Vui chơi', 'label' => 'Vé vui chơi & trải nghiệm trên đảo', 'icon' => 'sparkles', 'hub_key' => 'experiences_hub', 'sort' => 4],
@@ -2947,22 +2947,22 @@ $__servicesSeed = [
 
     'service_categories' => [
         // FERRY — cửa ngõ biển & đường bộ (insight: 90% khách phải nối Hà Nội/Hải Phòng/Hạ Long → đảo)
-        ['cluster' => 'ferry', 'slug' => 'tau-cao-toc-hai-phong-cat-ba', 'name' => 'Tàu cao tốc Hải Phòng ↔ Cát Bà', 'sort' => 1,
+        ['cluster' => 'train', 'slug' => 'tau-cao-toc-hai-phong-cat-ba', 'name' => 'Tàu cao tốc Hải Phòng ↔ Cát Bà', 'sort' => 1,
             'intro' => 'Tuyến nhanh nhất từ trung tâm Hải Phòng (Bến Bính) ra bến Bèo — ~45 phút, không cần chờ phà ô tô.',
             'seo_body' => 'Tàu cao tốc Bến Bính — Bến Bèo là lựa chọn phổ biến nhất cho khách bay tới Cát Bi hoặc đã ở Hải Phòng. :brand hỗ trợ e-ticket và đổi ngày khi biển động.'],
-        ['cluster' => 'ferry', 'slug' => 'pha-oto-xe-may-dong-bai', 'name' => 'Phà ô tô / xe máy Đồng Bài — Cái Viềng', 'sort' => 2,
+        ['cluster' => 'train', 'slug' => 'pha-oto-xe-may-dong-bai', 'name' => 'Phà ô tô / xe máy Đồng Bài — Cái Viềng', 'sort' => 2,
             'intro' => 'Phà ngắn cho khách tự lái qua đảo Cát Hải — Cát Bà, sau khi đi cầu Tân Vũ — Lạch Huyện.',
             'seo_body' => 'Phù hợp khách thuê ô tô hoặc xe máy từ Hà Nội/Hải Phòng. Mùa cao điểm có thể chờ chuyến — nên đến sớm hoặc đặt limousine gộp phà.'],
-        ['cluster' => 'ferry', 'slug' => 'limousine-xe-ha-noi-cat-ba', 'name' => 'Limousine & xe Hà Nội ↔ Cát Bà', 'sort' => 3,
+        ['cluster' => 'train', 'slug' => 'limousine-xe-ha-noi-cat-ba', 'name' => 'Limousine & xe Hà Nội ↔ Cát Bà', 'sort' => 3,
             'intro' => 'Xe 9–16 chỗ đón tận nơi, gộp vé phà/tàu — không phải tự nối chuyến tại bến.',
             'seo_body' => 'Thị trường Hà Nội chiếm phần lớn khách Cát Bà cuối tuần. Limousine gộp phà mất 2.5–3 giờ, là phương án tiện nhất cho nhóm nhỏ và gia đình.'],
-        ['cluster' => 'ferry', 'slug' => 'tau-tuan-chau-cat-ba', 'name' => 'Tàu cao tốc Tuần Châu ↔ Cát Bà', 'sort' => 4,
+        ['cluster' => 'train', 'slug' => 'tau-tuan-chau-cat-ba', 'name' => 'Tàu cao tốc Tuần Châu ↔ Cát Bà', 'sort' => 4,
             'intro' => 'Xuyên vịnh trực tiếp giữa Hạ Long và Cát Bà — nền tảng mọi tour kết hợp hai vịnh di sản.',
             'seo_body' => 'Tuyến ~45–60 phút, không quay lại đất liền. Khách đã ở Hạ Long hoặc tour combo Lan Hạ — Hạ Long đều dùng tuyến này.'],
-        ['cluster' => 'ferry', 'slug' => 'xe-hai-phong-ben-tau', 'name' => 'Xe Hải Phòng ↔ bến tàu / phà', 'sort' => 5,
+        ['cluster' => 'train', 'slug' => 'xe-hai-phong-ben-tau', 'name' => 'Xe Hải Phòng ↔ bến tàu / phà', 'sort' => 5,
             'intro' => 'Taxi hoặc xe riêng từ sân bay Cát Bi, bến xe hoặc trung tâm Hải Phòng tới Bến Bính hoặc Đồng Bài.',
             'seo_body' => 'Chặng nối quan trọng sau khi bay tới Hải Phòng — :brand canh giờ kịp chuyến tàu/phà đã đặt.'],
-        ['cluster' => 'ferry', 'slug' => 'xe-noi-dao-don-ben', 'name' => 'Xe đón bến & di chuyển trong đảo', 'sort' => 6,
+        ['cluster' => 'train', 'slug' => 'xe-noi-dao-don-ben', 'name' => 'Xe đón bến & di chuyển trong đảo', 'sort' => 6,
             'intro' => 'Đón tại bến Bèo, Cái Viềng hoặc khách sạn — đưa tới điểm trekking, bãi Cát Cò, cửa VQG.',
             'seo_body' => 'Đảo Cát Bà dài và đồi — nhiều khách đặt xe đón bến ngay khi xuống tàu, đặc biệt khi mang vali hoặc đi cùng trẻ nhỏ.'],
 
@@ -3030,7 +3030,7 @@ $__servicesSeed = [
     'services' => [
         // ── FERRY (9) ────────────────────────────────────────────────────────
         [
-            'code' => 'ferry-benbinh-catba-oneway', 'cluster' => 'ferry', 'category_slug' => 'tau-cao-toc-hai-phong-cat-ba',
+            'code' => 'ferry-benbinh-catba-oneway', 'cluster' => 'train', 'category_slug' => 'tau-cao-toc-hai-phong-cat-ba',
             'title' => 'Tàu cao tốc Bến Bính → Cát Bà (một chiều)', 'slug' => 'tau-cao-toc-ben-binh-cat-ba',
             'price_from' => 90000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 214,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Bến Bính, Hải Phòng → Bến Bèo, Cát Bà',
@@ -3040,7 +3040,7 @@ $__servicesSeed = [
             'notes' => ['Giá tham khảo — chốt theo ngày đi và nhà xe.'], 'attrs' => ['from' => 'Hải Phòng (Bến Bính)', 'to' => 'Cát Bà (Bến Bèo)', 'duration_hours' => 1, 'operator' => 'Đội tàu cao tốc Cát Bà', 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-benbinh-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'tau-cao-toc-hai-phong-cat-ba',
+            'code' => 'ferry-benbinh-roundtrip', 'cluster' => 'train', 'category_slug' => 'tau-cao-toc-hai-phong-cat-ba',
             'title' => 'Vé tàu cao tốc khứ hồi Bến Bính ↔ Cát Bà', 'slug' => 've-tau-cao-toc-khu-hoi-ben-binh',
             'price_from' => 170000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 156,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Khứ hồi', 'location_label' => 'Bến Bính ↔ Bến Bèo',
@@ -3050,7 +3050,7 @@ $__servicesSeed = [
             'notes' => ['Chiều về thường 14:00–17:00 — xác nhận khung giờ khi đặt.'], 'attrs' => ['from' => 'Bến Bính', 'to' => 'Bến Bèo', 'duration_hours' => 1, 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-dongbai-caivieng', 'cluster' => 'ferry', 'category_slug' => 'pha-oto-xe-may-dong-bai',
+            'code' => 'ferry-dongbai-caivieng', 'cluster' => 'train', 'category_slug' => 'pha-oto-xe-may-dong-bai',
             'title' => 'Phà Đồng Bài — Cái Viềng (ô tô / xe máy)', 'slug' => 'pha-dong-bai-cai-vieng',
             'price_from' => 25000, 'currency' => 'VND', 'rating' => 4.4, 'review_count' => 132,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Đồng Bài, Cát Hải → Cái Viềng, Cát Bà',
@@ -3062,7 +3062,7 @@ $__servicesSeed = [
             'options' => [['code' => 'pha-xe-may', 'name' => 'Xe máy', 'price_from' => 25000], ['code' => 'pha-oto', 'name' => 'Ô tô 4–7 chỗ', 'price_from' => 60000]],
         ],
         [
-            'code' => 'ferry-limousine-hanoi-oneway', 'cluster' => 'ferry', 'category_slug' => 'limousine-xe-ha-noi-cat-ba',
+            'code' => 'ferry-limousine-hanoi-oneway', 'cluster' => 'train', 'category_slug' => 'limousine-xe-ha-noi-cat-ba',
             'title' => 'Limousine Hà Nội → Cát Bà (gộp phà/tàu)', 'slug' => 'limousine-ha-noi-cat-ba-gop-pha',
             'price_from' => 300000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 356,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Đón tận nơi', 'location_label' => 'Hà Nội → Cát Bà',
@@ -3072,7 +3072,7 @@ $__servicesSeed = [
             'notes' => ['Đặt trước 12 giờ, đặc biệt thứ 6–CN.'], 'attrs' => ['from' => 'Hà Nội', 'to' => 'Cát Bà', 'duration_hours' => 3, 'vehicle_type' => 'limousine 9 chỗ'],
         ],
         [
-            'code' => 'ferry-limousine-hanoi-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'limousine-xe-ha-noi-cat-ba',
+            'code' => 'ferry-limousine-hanoi-roundtrip', 'cluster' => 'train', 'category_slug' => 'limousine-xe-ha-noi-cat-ba',
             'title' => 'Limousine khứ hồi Hà Nội ↔ Cát Bà', 'slug' => 'limousine-khu-hoi-ha-noi-cat-ba',
             'price_from' => 550000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 198,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Hà Nội ↔ Cát Bà',
@@ -3082,7 +3082,7 @@ $__servicesSeed = [
             'notes' => ['Chiều về thường 14:00–16:00 từ Cát Bà.'], 'attrs' => ['from' => 'Hà Nội', 'to' => 'Cát Bà', 'duration_hours' => 3, 'vehicle_type' => 'limousine'],
         ],
         [
-            'code' => 'ferry-speedboat-tuanchau-oneway', 'cluster' => 'ferry', 'category_slug' => 'tau-tuan-chau-cat-ba',
+            'code' => 'ferry-speedboat-tuanchau-oneway', 'cluster' => 'train', 'category_slug' => 'tau-tuan-chau-cat-ba',
             'title' => 'Tàu cao tốc Tuần Châu → Cát Bà', 'slug' => 'tau-cao-toc-tuan-chau-cat-ba',
             'price_from' => 450000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 97,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Tuần Châu, Hạ Long → Bến Bèo',
@@ -3092,7 +3092,7 @@ $__servicesSeed = [
             'notes' => ['Có thể tạm ngưng khi biển động.'], 'attrs' => ['from' => 'Tuần Châu', 'to' => 'Cát Bà', 'duration_hours' => 1, 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-speedboat-tuanchau-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'tau-tuan-chau-cat-ba',
+            'code' => 'ferry-speedboat-tuanchau-roundtrip', 'cluster' => 'train', 'category_slug' => 'tau-tuan-chau-cat-ba',
             'title' => 'Tàu cao tốc khứ hồi Tuần Châu ↔ Cát Bà', 'slug' => 'tau-cao-toc-khu-hoi-tuan-chau-cat-ba',
             'price_from' => 850000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 54,
             'is_featured' => false, 'is_hot_deal' => true, 'discount_badge' => 'Combo vịnh', 'location_label' => 'Tuần Châu ↔ Cát Bà',
@@ -3102,7 +3102,7 @@ $__servicesSeed = [
             'notes' => ['Kiểm tra lịch chạy theo mùa trước khi thanh toán.'], 'attrs' => ['from' => 'Tuần Châu', 'to' => 'Cát Bà', 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-transfer-catbi-benbinh', 'cluster' => 'ferry', 'category_slug' => 'xe-hai-phong-ben-tau',
+            'code' => 'ferry-transfer-catbi-benbinh', 'cluster' => 'train', 'category_slug' => 'xe-hai-phong-ben-tau',
             'title' => 'Xe sân bay Cát Bi → Bến Bính (nối tàu cao tốc)', 'slug' => 'xe-cat-bi-ben-binh',
             'price_from' => 180000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 89,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Sân bay Cát Bi → Bến Bính',
@@ -3112,7 +3112,7 @@ $__servicesSeed = [
             'notes' => ['Gửi số hiệu chuyến bay trước 24 giờ.'], 'attrs' => ['from' => 'Sân bay Cát Bi', 'to' => 'Bến Bính', 'duration_hours' => 0.5, 'vehicle_type' => 'xe 4 chỗ'],
         ],
         [
-            'code' => 'ferry-island-pickup', 'cluster' => 'ferry', 'category_slug' => 'xe-noi-dao-don-ben',
+            'code' => 'ferry-island-pickup', 'cluster' => 'train', 'category_slug' => 'xe-noi-dao-don-ben',
             'title' => 'Xe đón bến Bèo / Cái Viềng → khách sạn / điểm tour', 'slug' => 'xe-don-ben-cat-ba',
             'price_from' => 120000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 167,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Bến tàu/phà → trong đảo',
@@ -3582,7 +3582,7 @@ return array_merge(
 
 'en' => ['seo_body' => 'Lan Ha cruises, bay day trips and Viet Hai boats from :brand — overnight or day trips that fit your plan.'],
         ],
-        'ferries_hub' => [
+        'trains_hub' => [
             'vi' => ['seo_body' => 'Vé tàu cao tốc, phà và limousine Hà Nội / Hải Phòng / Hạ Long — Cát Bà qua :brand: lịch rõ, đổi ngày linh hoạt, e-ticket.'],
 
 

@@ -12,6 +12,8 @@
             ['label' => $chrome['page_title'] ?? 'Đội ngũ'],
         ]"
         :banner-label="$chrome['banner_label'] ?? null"
+        :banner-src="$chrome['banner'] ?? null"
+        :banner-srcset="$chrome['banner_srcset'] ?? null"
     />
 
     <x-shared.team-grid
@@ -23,4 +25,9 @@
             'subtitle' => $chrome['section_subtitle'] ?? null,
         ]"
     />
+    @if (! empty($chrome['seo_body']))
+        <div class="container-site">
+            <div class="prose-travel listing-seo">{!! rich_body_html($chrome['seo_body']) !!}</div>
+        </div>
+    @endif
 @endsection

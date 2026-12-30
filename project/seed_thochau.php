@@ -1485,7 +1485,7 @@ $__thochauSeed = array(
 /* ── company + catalogue dịch vụ ── */
 $__servicesSeed = [
     'service_clusters' => [
-        ['code' => 'ferry', 'nav_label' => 'Tàu / Xe', 'label' => 'Vé tàu cao tốc & xe cửa ngõ', 'icon' => 'ship', 'hub_key' => 'ferries_hub', 'sort' => 1],
+        ['code' => 'train', 'nav_label' => 'Tàu / Xe', 'label' => 'Vé tàu cao tốc & xe cửa ngõ', 'icon' => 'ship', 'hub_key' => 'trains_hub', 'sort' => 1],
         ['code' => 'flight', 'nav_label' => 'Máy bay & đưa đón', 'label' => 'Vé máy bay & đưa đón PQC', 'icon' => 'plane', 'hub_key' => 'flights_hub', 'sort' => 2],
         ['code' => 'stay', 'nav_label' => 'Lưu trú', 'label' => 'Homestay & khách sạn staging', 'icon' => 'building', 'hub_key' => 'stays_hub', 'sort' => 3],
         ['code' => 'experience', 'nav_label' => 'Vui chơi', 'label' => 'Vé vui chơi & trải nghiệm', 'icon' => 'sparkles', 'hub_key' => 'experiences_hub', 'sort' => 4],
@@ -1494,14 +1494,14 @@ $__servicesSeed = [
 
     'service_categories' => [
         // FERRY
-        ['cluster' => 'ferry', 'slug' => 'superdong-phu-quoc-tho-chau', 'name' => 'Superdong Phú Quốc ↔ Thổ Châu', 'sort' => 1,
+        ['cluster' => 'train', 'slug' => 'superdong-phu-quoc-tho-chau', 'name' => 'Superdong Phú Quốc ↔ Thổ Châu', 'sort' => 1,
             'intro' => 'Tàu cao tốc Superdong Cảng Bãi Vòng ↔ Bến Cảng Thổ Châu (Ấp Bãi Ngự) ~2h30. Lịch tham khảo: đi T2/T4/T6 10:30; về T3/T5/T7 08:00. Chỉ hành khách Việt Nam.',
             'seo_body' => 'Giữ chỗ trước; xác nhận lịch từng tuần. Không thiết kế khứ hồi trong ngày.'],
-        ['cluster' => 'ferry', 'slug' => 'tau-tho-chau-09', 'name' => 'Tàu dân sinh / Thổ Châu 09 (di sản lịch)', 'sort' => 2,
+        ['cluster' => 'train', 'slug' => 'tau-tho-chau-09', 'name' => 'Tàu dân sinh / Thổ Châu 09 (di sản lịch)', 'sort' => 2,
             'intro' => 'Tàu dân sinh / quân sự theo lịch ngày trong tháng, ~4–5 giờ, phụ thuộc thời tiết — phương án phụ, không mặc định du lịch ngắn.'],
-        ['cluster' => 'ferry', 'slug' => 'xe-grab-bai-vong', 'name' => 'Xe / Grab tới Cảng Bãi Vòng', 'sort' => 3,
+        ['cluster' => 'train', 'slug' => 'xe-grab-bai-vong', 'name' => 'Xe / Grab tới Cảng Bãi Vòng', 'sort' => 3,
             'intro' => 'Xe riêng hoặc Grab từ Dương Đông / sân bay PQC tới Cảng Bãi Vòng trước giờ tàu.'],
-        ['cluster' => 'ferry', 'slug' => 'hanh-ly-trung-chuyen-pq', 'name' => 'Hành lý & trung chuyển Phú Quốc', 'sort' => 4,
+        ['cluster' => 'train', 'slug' => 'hanh-ly-trung-chuyen-pq', 'name' => 'Hành lý & trung chuyển Phú Quốc', 'sort' => 4,
             'intro' => 'Gửi vali tại điểm staging Phú Quốc hoặc hỗ trợ trung chuyển nhẹ khi lên tàu ra đảo (balo ưu tiên).'],
 
         // FLIGHT — chỉ PQC, không invent sân bay TC mở
@@ -1539,7 +1539,7 @@ $__servicesSeed = [
     'services' => [
         // FERRY (~6)
         [
-            'code' => 'ferry-superdong-ow', 'cluster' => 'ferry', 'category_slug' => 'superdong-phu-quoc-tho-chau',
+            'code' => 'ferry-superdong-ow', 'cluster' => 'train', 'category_slug' => 'superdong-phu-quoc-tho-chau',
             'title' => 'Superdong một chiều Phú Quốc → Thổ Châu', 'slug' => 'superdong-mot-chieu-phu-quoc-tho-chau',
             'price_from' => 324000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 210,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Cảng Bãi Vòng → Ấp Bãi Ngự',
@@ -1553,7 +1553,7 @@ $__servicesSeed = [
             ],
         ],
         [
-            'code' => 'ferry-superdong-rt', 'cluster' => 'ferry', 'category_slug' => 'superdong-phu-quoc-tho-chau',
+            'code' => 'ferry-superdong-rt', 'cluster' => 'train', 'category_slug' => 'superdong-phu-quoc-tho-chau',
             'title' => 'Superdong khứ hồi Phú Quốc ↔ Thổ Châu', 'slug' => 'superdong-khu-hoi-phu-quoc-tho-chau',
             'price_from' => 648000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 176,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Khứ hồi', 'location_label' => 'Bãi Vòng ↔ Bãi Ngự',
@@ -1564,7 +1564,7 @@ $__servicesSeed = [
             'attrs' => ['from' => 'Phú Quốc', 'to' => 'Thổ Châu', 'duration_hours' => 2.5, 'operator' => 'Superdong', 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-tho-chau-09', 'cluster' => 'ferry', 'category_slug' => 'tau-tho-chau-09',
+            'code' => 'ferry-tho-chau-09', 'cluster' => 'train', 'category_slug' => 'tau-tho-chau-09',
             'title' => 'Tàu dân sinh / Thổ Châu 09 (theo lịch tháng)', 'slug' => 'tau-dan-sinh-tho-chau-09',
             'price_from' => 180000, 'currency' => 'VND', 'rating' => 4.3, 'review_count' => 48,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Theo lịch công bố',
@@ -1575,7 +1575,7 @@ $__servicesSeed = [
             'attrs' => ['duration_hours' => 5, 'vehicle_type' => 'tàu dân sinh / quân sự'],
         ],
         [
-            'code' => 'ferry-xe-pqc-bai-vong', 'cluster' => 'ferry', 'category_slug' => 'xe-grab-bai-vong',
+            'code' => 'ferry-xe-pqc-bai-vong', 'cluster' => 'train', 'category_slug' => 'xe-grab-bai-vong',
             'title' => 'Xe riêng PQC / Dương Đông → Cảng Bãi Vòng', 'slug' => 'xe-rieng-toi-cang-bai-vong',
             'price_from' => 250000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 92,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Phú Quốc',
@@ -1586,7 +1586,7 @@ $__servicesSeed = [
             'attrs' => ['from' => 'PQC / Dương Đông', 'to' => 'Cảng Bãi Vòng', 'vehicle_type' => 'xe riêng'],
         ],
         [
-            'code' => 'ferry-grab-assist', 'cluster' => 'ferry', 'category_slug' => 'xe-grab-bai-vong',
+            'code' => 'ferry-grab-assist', 'cluster' => 'train', 'category_slug' => 'xe-grab-bai-vong',
             'title' => 'Hỗ trợ đặt Grab / taxi ra Bãi Vòng', 'slug' => 'ho-tro-grab-bai-vong',
             'price_from' => 50000, 'currency' => 'VND', 'rating' => 4.5, 'review_count' => 61,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Phú Quốc',
@@ -1597,7 +1597,7 @@ $__servicesSeed = [
             'attrs' => ['service_type' => 'transfer_assist'],
         ],
         [
-            'code' => 'ferry-luggage-pq', 'cluster' => 'ferry', 'category_slug' => 'hanh-ly-trung-chuyen-pq',
+            'code' => 'ferry-luggage-pq', 'cluster' => 'train', 'category_slug' => 'hanh-ly-trung-chuyen-pq',
             'title' => 'Gửi hành lý staging Phú Quốc trong ngày ra đảo', 'slug' => 'gui-hanh-ly-staging-phu-quoc',
             'price_from' => 80000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 54,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Gần Dương Đông / Bãi Vòng',
@@ -2069,7 +2069,7 @@ return array_merge(
             'vi' => ['seo_body' => 'Trải nghiệm biển Thổ Châu từ :brand: bè hải sản, cano đảo phụ và câu mực đêm — không phải du thuyền cao cấp.'],
             'en' => ['seo_body' => 'Tho Chau sea experiences from :brand: seafood rafts, islet canoes and night squid boats — not luxury cruise ships.'],
         ],
-        'ferries_hub' => [
+        'trains_hub' => [
             'vi' => ['seo_body' => 'Vé Superdong Phú Quốc — Thổ Châu và xe cửa ngõ qua :brand: lịch rõ, chỉ hành khách Việt Nam, đổi ngày khi biển động.'],
             'en' => ['seo_body' => 'Superdong Phu Quoc — Tho Chau tickets and gateway transfers via :brand: clear schedules, Vietnamese passengers only, rebooking when seas cancel sailings.'],
         ],

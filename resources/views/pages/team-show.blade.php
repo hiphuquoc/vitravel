@@ -7,6 +7,7 @@
     <x-layout.page-header
         :title="$member['name'] ?? 'Thành viên'"
         :subtitle="$member['role'] ?? null"
+        heading-tag="p"
         :breadcrumbs="[
             ['label' => 'Đội ngũ', 'url' => locale_route('team')],
             ['label' => $member['name'] ?? 'Hồ sơ'],

@@ -4,12 +4,22 @@ declare(strict_types=1);
 
 namespace App\Services\Sitemap;
 
+use App\Models\Article;
+use App\Models\BlogCategory;
+use App\Models\Country;
+use App\Models\CruiseType;
 use App\Models\Language;
+use App\Models\Package;
 use App\Models\Project;
 use App\Models\SeoEntryTranslation;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\StaticPage;
+use App\Models\TeamMember;
+use App\Models\TourCategory;
+use App\Services\PageSeo;
 use App\Services\SeoService;
+use App\Support\HubRegistry;
 use App\Support\ProjectContext;
 use App\Support\ProjectHostResolver;
 use Illuminate\Support\Facades\Schema;
@@ -19,16 +29,33 @@ use Illuminate\Support\Facades\Storage;
  * Sinh sitemap XML theo project (multi-tenant), ưu tiên ngôn ngữ.
  *
  * Cây file / URL:
- *   sitemaps/{projectCode}/sitemap.xml                 → index các locale
- *   sitemaps/{projectCode}/sitemap/{lang}.xml          → index types của locale
+ *   sitemaps/{projectCode}/sitemap.xml                 → index phẳng trỏ thẳng tới mọi urlset
+ *   sitemaps/{projectCode}/sitemap/{lang}.xml          → index riêng của một locale (tùy chọn)
  *   sitemaps/{projectCode}/sitemap/{lang}/pages.xml    → urlset trang cứng
- *   sitemaps/{projectCode}/sitemap/{lang}/{type}.xml   → index chunks
  *   sitemaps/{projectCode}/sitemap/{lang}/{type}-{n}.xml
  */
 final class SitemapGenerator
 {
+    /** SEO type → model nội dung phải còn tồn tại và đang xuất bản. */
+    private const ENTITY_MODELS = [
+        'country' => Country::class,
+        'package_tour' => Package::class,
+        'package_cruise' => Package::class,
+        'tour_category' => TourCategory::class,
+        'cruise_type' => CruiseType::class,
+        'blog_category' => BlogCategory::class,
+        'article' => Article::class,
+        'team_member' => TeamMember::class,
+        'service_category' => ServiceCategory::class,
+        'service' => Service::class,
+        'static_page' => StaticPage::class,
+    ];
+
     /** @var array<string, true> */
     private array $written = [];
+
+    /** @var array<string, true> */
+    private array $seen = [];
 
     public function __construct(private readonly SeoService $seo) {}
 
@@ -47,89 +74,48 @@ final class SitemapGenerator
             $this->ensureRelativeDir($disk, $root.'/sitemap');
 
             $stats = ['locales' => 0, 'types' => 0, 'files' => 0, 'urls' => 0];
-            $now = now()->toIso8601String();
             $mainEntries = [];
             $typesSeen = [];
+            $this->seen = [];
 
-        foreach ($this->activeLocales() as $locale) {
-            $languageId = Language::idByCode($locale);
+            PageSeo::forgetIndexableLocales((int) $project->id);
+            foreach ($this->activeLocales() as $locale) {
+                $languageId = Language::idByCode($locale);
+                $langDir = $root.'/sitemap/'.$locale;
+                $langIndexEntries = [];
 
-            $langDir = $root.'/sitemap/'.$locale;
-            $this->ensureRelativeDir($disk, $langDir);
-            $langIndexEntries = [];
-
-            // Trang cứng theo từng locale (không phụ thuộc language_id DB)
-            $pagesUrls = $this->buildStaticUrlsForLocale($baseUrl, $locale);
-            if ($pagesUrls !== []) {
-                $this->writeAtomic($disk, $langDir.'/pages.xml', SitemapXml::urlset($pagesUrls));
-                $stats['files']++;
-                $stats['urls'] += count($pagesUrls);
-                $langIndexEntries[] = [
-                    'loc' => $baseUrl.'/sitemap/'.$locale.'/pages.xml',
-                    'lastmod' => $now,
-                ];
-            }
-
-            if (! $languageId) {
-                if ($langIndexEntries !== []) {
-                    $this->writeAtomic(
-                        $disk,
-                        $root.'/sitemap/'.$locale.'.xml',
-                        SitemapXml::sitemapIndex($langIndexEntries),
-                    );
+                // Trang cứng theo từng locale (không phụ thuộc language_id DB)
+                $pagesUrls = $this->buildStaticUrlsForLocale($baseUrl, $locale);
+                if ($pagesUrls !== []) {
+                    $this->writeAtomic($disk, $langDir.'/pages.xml', SitemapXml::urlset($pagesUrls));
                     $stats['files']++;
-                    $stats['locales']++;
-                    $mainEntries[] = [
-                        'loc' => $baseUrl.'/sitemap/'.$locale.'.xml',
-                        'lastmod' => $now,
-                    ];
+                    $stats['urls'] += count($pagesUrls);
+                    $langIndexEntries[] = ['loc' => $baseUrl.'/sitemap/'.$locale.'/pages.xml'];
                 }
 
-                continue;
-            }
-
-            foreach ($this->sitemapTypes() as $type) {
-                    $pages = $this->writeTypeLanguageChunks(
-                        $disk,
-                        $root,
-                        $baseUrl,
-                        $type,
-                        $locale,
-                        (int) $languageId,
-                        $stats,
-                    );
-
-                    if ($pages <= 0) {
-                        continue;
-                    }
-
-                    $typesSeen[$type] = true;
-
-                    $chunkIndexEntries = [];
-                    for ($i = 1; $i <= $pages; $i++) {
-                        $chunkIndexEntries[] = [
-                            'loc' => $baseUrl.'/sitemap/'.$locale.'/'.$type.'-'.$i.'.xml',
-                            'lastmod' => $now,
-                        ];
-                    }
-
-                    // 1 chunk → trỏ thẳng file urlset; nhiều chunk → index
-                    if ($pages === 1) {
-                        $langIndexEntries[] = [
-                            'loc' => $baseUrl.'/sitemap/'.$locale.'/'.$type.'-1.xml',
-                            'lastmod' => $now,
-                        ];
-                    } else {
-                        $this->writeAtomic(
+                if ($languageId) {
+                    foreach ($this->sitemapTypes() as $type) {
+                        $chunks = $this->writeTypeLanguageChunks(
                             $disk,
-                            $langDir.'/'.$type.'.xml',
-                            SitemapXml::sitemapIndex($chunkIndexEntries),
+                            $root,
+                            $baseUrl,
+                            $type,
+                            $locale,
+                            (int) $languageId,
+                            $stats,
                         );
-                        $stats['files']++;
-                        $langIndexEntries[] = [
-                            'loc' => $baseUrl.'/sitemap/'.$locale.'/'.$type.'.xml',
-                            'lastmod' => $now,
-                        ];
+
+                        if ($chunks === []) {
+                            continue;
+                        }
+
+                        $typesSeen[$type] = true;
+                        foreach ($chunks as $i => $lastmod) {
+                            $langIndexEntries[] = [
+                                'loc' => $baseUrl.'/sitemap/'.$locale.'/'.$type.'-'.$i.'.xml',
+                                'lastmod' => $lastmod,
+                            ];
+                        }
                     }
                 }
 
@@ -137,6 +123,8 @@ final class SitemapGenerator
                     continue;
                 }
 
+                // Index theo ngôn ngữ vẫn được giữ để nộp riêng, nhưng index gốc
+                // trỏ thẳng tới urlset (chuẩn sitemap không cho phép index lồng index).
                 $this->writeAtomic(
                     $disk,
                     $root.'/sitemap/'.$locale.'.xml',
@@ -144,10 +132,7 @@ final class SitemapGenerator
                 );
                 $stats['files']++;
                 $stats['locales']++;
-                $mainEntries[] = [
-                    'loc' => $baseUrl.'/sitemap/'.$locale.'.xml',
-                    'lastmod' => $now,
-                ];
+                array_push($mainEntries, ...$langIndexEntries);
             }
 
             $stats['types'] = count($typesSeen);
@@ -337,7 +322,8 @@ final class SitemapGenerator
     {
         $fromDb = Language::active()->pluck('code')->filter()->values()->all();
         if ($fromDb !== []) {
-            return array_map('strval', $fromDb);
+            // Chỉ locale có nội dung thật — khớp với robots/hreflang của PageSeo.
+            return PageSeo::indexableLocales();
         }
 
         return collect(config('language.list', []))
@@ -359,12 +345,11 @@ final class SitemapGenerator
         }
 
         $defaultLocale = Language::defaultCode();
-        $now = now()->toIso8601String();
         $urls = [];
 
         foreach ($paths as $row) {
             $path = (string) ($row['path'] ?? '');
-            if ($path === '') {
+            if ($path === '' || ($path === '/doi-ngu' && ! HubRegistry::isEnabled('team_hub'))) {
                 continue;
             }
 
@@ -378,10 +363,13 @@ final class SitemapGenerator
             }
 
             $loc = $baseUrl.($prefixed === '/' ? '/' : $prefixed);
+            if (isset($this->seen[$loc])) {
+                continue;
+            }
+            $this->seen[$loc] = true;
 
             $urls[] = [
                 'loc' => $loc,
-                'lastmod' => $now,
                 'changefreq' => (string) ($row['changefreq'] ?? config('sitemap.defaults.changefreq', 'weekly')),
                 'priority' => (string) ($row['priority'] ?? config('sitemap.priority_by_type.pages', '0.9')),
             ];
@@ -392,6 +380,7 @@ final class SitemapGenerator
 
     /**
      * @param  array{locales: int, types: int, files: int, urls: int}  $stats
+     * @return array<int, string|null> số chunk => lastmod mới nhất
      */
     private function writeTypeLanguageChunks(
         $disk,
@@ -401,14 +390,13 @@ final class SitemapGenerator
         string $locale,
         int $languageId,
         array &$stats,
-    ): int {
+    ): array {
         if (! Schema::hasTable('seo_entry_translations') || ! Schema::hasTable('seo_entries')) {
-            return 0;
+            return [];
         }
 
         $max = max(1, (int) config('sitemap.max_urls_per_file', 1000));
         $langDir = $root.'/sitemap/'.$locale;
-        $this->ensureRelativeDir($disk, $langDir);
 
         $changefreq = (string) config('sitemap.defaults.changefreq', 'weekly');
         $priority = (string) (
@@ -422,12 +410,47 @@ final class SitemapGenerator
         );
 
         ['seo_type' => $seoType, 'cluster' => $cluster, 'reference_class' => $referenceClass] = $this->resolveSitemapTypeFilter($type);
+        if (str_ends_with($seoType, '_hub') && in_array($seoType, PageSeo::emptyHubs(), true)) {
+            return [];
+        }
+        $hub = HubRegistry::hubForType($seoType, $cluster);
+        if ($hub !== null && ! HubRegistry::isEnabled($hub)) {
+            return [];
+        }
+        $disabledClusters = $cluster === null && in_array($seoType, ['service', 'service_category'], true)
+            ? HubRegistry::disabledClusters() : [];
+        $model = $referenceClass ?? (self::ENTITY_MODELS[$seoType] ?? null);
+        $modelInstance = $model ? new $model : null;
+        $modelTable = $modelInstance?->getTable();
+        if ($modelTable !== null && ! Schema::hasTable($modelTable)) {
+            $modelInstance = null;
+        }
+        $statusColumn = null;
+        if ($modelInstance !== null && ! $modelInstance instanceof StaticPage) {
+            $statusColumn = Schema::hasColumn($modelTable, 'is_active')
+                ? 'is_active'
+                : (Schema::hasColumn($modelTable, 'status') ? 'status' : null);
+        }
 
-        $page = 0;
+        $emptyIds = array_keys(PageSeo::emptyCategories()[$seoType] ?? []);
+
+        $onlyIds = null;
+        $translated = $locale !== Language::defaultCode() && $seoType !== 'static_page' ? \App\Services\TranslatedContent::map() : null;
+        if ($translated !== null) {
+            $set = $translated[$languageId][$seoType] ?? null;
+            if ($set === null || $set === []) {
+                return [];
+            }
+            if (is_array($set)) {
+                $onlyIds = array_keys($set);
+            }
+        }
+
+        $chunks = [];
         $buffer = [];
         $flush = function () use (
             &$buffer,
-            &$page,
+            &$chunks,
             &$stats,
             $disk,
             $langDir,
@@ -436,7 +459,9 @@ final class SitemapGenerator
             if ($buffer === []) {
                 return;
             }
-            $page++;
+            $page = count($chunks) + 1;
+            $dates = array_filter(array_column($buffer, 'lastmod'));
+            $chunks[$page] = $dates === [] ? null : max($dates);
             $this->writeAtomic($disk, $langDir.'/'.$type.'-'.$page.'.xml', SitemapXml::urlset($buffer));
             $stats['files']++;
             $stats['urls'] += count($buffer);
@@ -450,24 +475,47 @@ final class SitemapGenerator
             ->where('status', 'published')
             ->whereNotNull('slug_full')
             ->where('slug_full', '!=', '')
-            ->whereHas('seoEntry', function ($q) use ($seoType, $cluster, $referenceClass): void {
+            ->where(fn ($q) => $q->whereNull('canonical_url')->orWhere('canonical_url', ''))
+            ->whereHas('seoEntry', function ($q) use ($seoType, $cluster, $modelInstance, $modelTable, $statusColumn, $emptyIds, $disabledClusters, $onlyIds): void {
                 $q->withoutGlobalScopes()
                     ->where('type', $seoType)
                     ->where('is_indexable', true);
-
-                if ($cluster !== null && $referenceClass !== null) {
-                    $q->where('reference_type', (new $referenceClass)->getMorphClass())
-                        ->whereHasMorph(
-                            'reference',
-                            [$referenceClass],
-                            function ($rq) use ($cluster, $referenceClass): void {
-                                $rq->withoutGlobalScopes()->where('cluster', $cluster);
-                                if ($referenceClass === ServiceCategory::class) {
-                                    $rq->where('is_active', true);
-                                }
-                            },
-                        );
+                if ($onlyIds !== null) {
+                    $q->whereIn('reference_id', $onlyIds);
                 }
+                if ($emptyIds !== []) {
+                    $q->whereNotIn('reference_id', $emptyIds);
+                }
+
+                if ($modelInstance === null) {
+                    return;
+                }
+
+                $q->whereIn('reference_type', array_unique([$modelInstance->getMorphClass(), $modelInstance::class]))
+                    ->whereExists(function ($sub) use ($cluster, $modelTable, $statusColumn, $seoType, $disabledClusters): void {
+                        $sub->selectRaw('1')
+                            ->from($modelTable)
+                            ->whereColumn($modelTable.'.id', 'seo_entries.reference_id')
+                            ->where($modelTable.'.project_id', ProjectContext::id());
+                        if ($cluster !== null) {
+                            $sub->where($modelTable.'.cluster', $cluster);
+                        }
+                        if ($disabledClusters !== []) {
+                            $sub->whereNotIn($modelTable.'.cluster', $disabledClusters);
+                        }
+                        if ($statusColumn === 'is_active') {
+                            $sub->where($modelTable.'.is_active', true);
+                        } elseif ($statusColumn === 'status') {
+                            $sub->where($modelTable.'.status', 'published');
+                        }
+                        if ($seoType === 'static_page') {
+                            $sub->whereIn($modelTable.'.template', [
+                                'about', 've-chung-toi', 'contact', 'lien-he', 'customize', 'thiet-ke-tour-rieng',
+                                'team', 'doi-ngu', 'reviews', 'cam-nhan-khach-hang', 'gallery', 'thu-vien-khoanh-khac',
+                                'videos', 'video-trai-nghiem',
+                            ]);
+                        }
+                    });
             })
             ->orderBy('id')
             ->select(['id', 'slug_full', 'updated_at', 'published_at'])
@@ -493,10 +541,16 @@ final class SitemapGenerator
                         continue;
                     }
 
+                    $loc = $baseUrl.'/'.ltrim($path, '/');
+                    if (isset($this->seen[$loc])) {
+                        continue;
+                    }
+                    $this->seen[$loc] = true;
+
                     $lastmod = $this->formatLastmod($row->updated_at ?? $row->published_at);
 
                     $buffer[] = [
-                        'loc' => $baseUrl.'/'.ltrim($path, '/'),
+                        'loc' => $loc,
                         'lastmod' => $lastmod,
                         'changefreq' => $changefreq,
                         'priority' => $priority,
@@ -510,10 +564,10 @@ final class SitemapGenerator
 
         $flush();
 
-        return $page;
+        return $chunks;
     }
 
-    private function formatLastmod(mixed $value): string
+    private function formatLastmod(mixed $value): ?string
     {
         if ($value instanceof \DateTimeInterface) {
             return $value->format('c');
@@ -522,10 +576,10 @@ final class SitemapGenerator
         if (is_string($value) && $value !== '') {
             $ts = strtotime($value);
 
-            return $ts ? date('c', $ts) : now()->toIso8601String();
+            return $ts ? date('c', $ts) : null;
         }
 
-        return now()->toIso8601String();
+        return null;
     }
 
     private function writeAtomic($disk, string $relativePath, string $contents): void

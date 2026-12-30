@@ -2660,7 +2660,7 @@ $__culaochamSeed = array(
 /* ── company + catalogue dịch vụ (gom trong seed dự án — 1 file / 1 PROJECT_SEED) ── */
 $__servicesSeed = [
     'service_clusters' => [
-        ['code' => 'ferry', 'nav_label' => 'Cano / Xe', 'label' => 'Vé cano cao tốc & xe kết nối', 'icon' => 'ship', 'hub_key' => 'ferries_hub', 'sort' => 1],
+        ['code' => 'train', 'nav_label' => 'Cano / Xe', 'label' => 'Vé cano cao tốc & xe kết nối', 'icon' => 'ship', 'hub_key' => 'trains_hub', 'sort' => 1],
         ['code' => 'flight', 'nav_label' => 'Máy bay & đưa đón', 'label' => 'Vé máy bay & đưa đón sân bay Đà Nẵng', 'icon' => 'plane', 'hub_key' => 'flights_hub', 'sort' => 2],
         ['code' => 'stay', 'nav_label' => 'Lưu trú', 'label' => 'Homestay, bungalow & khách sạn', 'icon' => 'building', 'hub_key' => 'stays_hub', 'sort' => 3],
         ['code' => 'experience', 'nav_label' => 'Vui chơi', 'label' => 'Vé vui chơi & trải nghiệm', 'icon' => 'sparkles', 'hub_key' => 'experiences_hub', 'sort' => 4],
@@ -2669,10 +2669,10 @@ $__servicesSeed = [
 
     'service_categories' => [
         // FERRY — tuyến biển Cửa Đại ↔ Cù Lao Chàm và xe kết nối đất liền
-        ['cluster' => 'ferry', 'slug' => 'cano-cua-dai-cu-lao-cham', 'name' => 'Cano cao tốc Cửa Đại ↔ Cù Lao Chàm', 'sort' => 1, 'intro' => 'Cano cao tốc từ bến Cửa Đại (Hội An) ra Bãi Làng, hành trình khoảng 25–35 phút. Lịch chạy phụ thuộc sóng gió và quy định của cảng vụ.'],
-        ['cluster' => 'ferry', 'slug' => 'tau-go-cua-dai-cu-lao-cham', 'name' => 'Tàu gỗ chợ Cửa Đại ↔ Bãi Làng', 'sort' => 2, 'intro' => 'Tàu gỗ chở khách và hàng của người dân đảo — chậm hơn (1.5–2 giờ), giá mềm, rời bến rất sớm. Phù hợp khách ngủ lại đảo.'],
-        ['cluster' => 'ferry', 'slug' => 'xe-hoi-an-cua-dai', 'name' => 'Xe Hội An ↔ bến Cửa Đại', 'sort' => 3, 'intro' => 'Taxi hoặc xe riêng từ phố cổ Hội An tới bến cano Cửa Đại, khoảng 15–20 phút.'],
-        ['cluster' => 'ferry', 'slug' => 'limousine-da-nang-cua-dai', 'name' => 'Limousine Đà Nẵng ↔ Cửa Đại', 'sort' => 4, 'intro' => 'Limousine và xe riêng từ Đà Nẵng tới bến Cửa Đại, canh giờ kịp cano sáng.'],
+        ['cluster' => 'train', 'slug' => 'cano-cua-dai-cu-lao-cham', 'name' => 'Cano cao tốc Cửa Đại ↔ Cù Lao Chàm', 'sort' => 1, 'intro' => 'Cano cao tốc từ bến Cửa Đại (Hội An) ra Bãi Làng, hành trình khoảng 25–35 phút. Lịch chạy phụ thuộc sóng gió và quy định của cảng vụ.'],
+        ['cluster' => 'train', 'slug' => 'tau-go-cua-dai-cu-lao-cham', 'name' => 'Tàu gỗ chợ Cửa Đại ↔ Bãi Làng', 'sort' => 2, 'intro' => 'Tàu gỗ chở khách và hàng của người dân đảo — chậm hơn (1.5–2 giờ), giá mềm, rời bến rất sớm. Phù hợp khách ngủ lại đảo.'],
+        ['cluster' => 'train', 'slug' => 'xe-hoi-an-cua-dai', 'name' => 'Xe Hội An ↔ bến Cửa Đại', 'sort' => 3, 'intro' => 'Taxi hoặc xe riêng từ phố cổ Hội An tới bến cano Cửa Đại, khoảng 15–20 phút.'],
+        ['cluster' => 'train', 'slug' => 'limousine-da-nang-cua-dai', 'name' => 'Limousine Đà Nẵng ↔ Cửa Đại', 'sort' => 4, 'intro' => 'Limousine và xe riêng từ Đà Nẵng tới bến Cửa Đại, canh giờ kịp cano sáng.'],
 
         // FLIGHT — cửa ngõ hàng không là sân bay quốc tế Đà Nẵng (DAD)
         ['cluster' => 'flight', 'slug' => 'noi-dia-toi-da-nang', 'name' => 'Vé nội địa tới Đà Nẵng (DAD)', 'sort' => 1, 'intro' => 'Bay tới sân bay quốc tế Đà Nẵng — cửa ngõ gần nhất để ra Cù Lao Chàm.'],
@@ -2705,7 +2705,7 @@ $__servicesSeed = [
     'services' => [
         // ── FERRY — tuyến biển Cửa Đại ↔ Cù Lao Chàm (6) ─────────────────────
         [
-            'code' => 'ferry-cano-cua-dai-clc', 'cluster' => 'ferry', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
+            'code' => 'ferry-cano-cua-dai-clc', 'cluster' => 'train', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
             'title' => 'Cano cao tốc Cửa Đại → Cù Lao Chàm (một chiều)', 'slug' => 'cano-cao-toc-cua-dai-cu-lao-cham',
             'price_from' => 250000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 612,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Nhanh nhất', 'location_label' => 'Bến Cửa Đại → Bến Bãi Làng',
@@ -2715,7 +2715,7 @@ $__servicesSeed = [
             'notes' => ['Cano có thể tạm ngưng khi biển động — xác nhận lịch theo ngày đi trước khi thanh toán.', 'Không mang túi ni lông ra đảo theo quy định của xã Tân Hiệp.'], 'attrs' => ['from' => 'Cửa Đại (Hội An)', 'to' => 'Bãi Làng (Cù Lao Chàm)', 'duration_hours' => 0.5, 'operator' => 'Đối tác cano culaocham.net', 'vehicle_type' => 'cano cao tốc'],
         ],
         [
-            'code' => 'ferry-cano-khu-hoi', 'cluster' => 'ferry', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
+            'code' => 'ferry-cano-khu-hoi', 'cluster' => 'train', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
             'title' => 'Vé cano khứ hồi Cửa Đại ↔ Cù Lao Chàm (gồm phí bảo tồn)', 'slug' => 've-cano-khu-hoi-cua-dai-cu-lao-cham',
             'price_from' => 450000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 488,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Trọn gói', 'location_label' => 'Cửa Đại ↔ Cù Lao Chàm',
@@ -2725,7 +2725,7 @@ $__servicesSeed = [
             'notes' => ['Chiều về thường trong khoảng 13:30 – 15:30; khách ngủ lại đảo cần báo trước để chuyển vé ngày hôm sau.'], 'attrs' => ['from' => 'Cửa Đại', 'to' => 'Cù Lao Chàm', 'duration_hours' => 0.5, 'operator' => 'Đối tác cano culaocham.net', 'vehicle_type' => 'cano cao tốc'],
         ],
         [
-            'code' => 'ferry-cano-charter', 'cluster' => 'ferry', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
+            'code' => 'ferry-cano-charter', 'cluster' => 'train', 'category_slug' => 'cano-cua-dai-cu-lao-cham',
             'title' => 'Thuê nguyên cano đi Cù Lao Chàm (charter theo nhóm)', 'slug' => 'thue-nguyen-cano-di-cu-lao-cham',
             'price_from' => 5500000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 64,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Bến Cửa Đại → Cù Lao Chàm',
@@ -2735,7 +2735,7 @@ $__servicesSeed = [
             'notes' => ['Giá tham khảo theo cano 12 chỗ; báo lại theo ngày và số khách thực tế.'], 'attrs' => ['from' => 'Cửa Đại', 'to' => 'Cù Lao Chàm', 'duration_hours' => 0.5, 'operator' => 'Đối tác cano culaocham.net', 'vehicle_type' => 'cano charter'],
         ],
         [
-            'code' => 'ferry-tau-go-cho', 'cluster' => 'ferry', 'category_slug' => 'tau-go-cua-dai-cu-lao-cham',
+            'code' => 'ferry-tau-go-cho', 'cluster' => 'train', 'category_slug' => 'tau-go-cua-dai-cu-lao-cham',
             'title' => 'Tàu gỗ chợ Cửa Đại → Bãi Làng', 'slug' => 'tau-go-cho-cua-dai-bai-lang',
             'price_from' => 80000, 'currency' => 'VND', 'rating' => 4.3, 'review_count' => 96,
             'is_featured' => false, 'is_hot_deal' => false, 'location_label' => 'Bến Cửa Đại → Bến Bãi Làng',
@@ -2745,7 +2745,7 @@ $__servicesSeed = [
             'notes' => ['Thường chỉ 1–2 chuyến mỗi ngày và khởi hành sớm — không phù hợp lịch trình đi về trong ngày.'], 'attrs' => ['from' => 'Cửa Đại', 'to' => 'Bãi Làng', 'duration_hours' => 1.75, 'operator' => 'Hợp tác xã tàu Cù Lao Chàm', 'vehicle_type' => 'tàu gỗ chở khách'],
         ],
         [
-            'code' => 'transfer-hoi-an-cua-dai', 'cluster' => 'ferry', 'category_slug' => 'xe-hoi-an-cua-dai',
+            'code' => 'transfer-hoi-an-cua-dai', 'cluster' => 'train', 'category_slug' => 'xe-hoi-an-cua-dai',
             'title' => 'Xe đưa đón phố cổ Hội An → bến cano Cửa Đại', 'slug' => 'xe-dua-don-hoi-an-ben-cua-dai',
             'price_from' => 120000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 274,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Phố cổ Hội An → Bến Cửa Đại',
@@ -2755,7 +2755,7 @@ $__servicesSeed = [
             'notes' => ['Nên đặt trước tối hôm trước; giờ đón thường 06:45 – 07:15 cho cano sáng.'], 'attrs' => ['from' => 'Hội An', 'to' => 'Bến Cửa Đại', 'duration_hours' => 0.35, 'operator' => 'Đối tác vận chuyển culaocham.net', 'vehicle_type' => 'xe 4–7 chỗ'],
         ],
         [
-            'code' => 'limousine-da-nang-cua-dai', 'cluster' => 'ferry', 'category_slug' => 'limousine-da-nang-cua-dai',
+            'code' => 'limousine-da-nang-cua-dai', 'cluster' => 'train', 'category_slug' => 'limousine-da-nang-cua-dai',
             'title' => 'Limousine Đà Nẵng → bến cano Cửa Đại (nối Cù Lao Chàm)', 'slug' => 'limousine-da-nang-ben-cano-cua-dai',
             'price_from' => 250000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 188,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Nối cano', 'location_label' => 'Đà Nẵng → Bến Cửa Đại',
@@ -3301,7 +3301,7 @@ return array_merge(
 
 'en' => ['seo_body' => 'Cu Lao Cham sea experiences from :brand: island loops, night squid fishing and reef dive boats.'],
         ],
-        'ferries_hub' => [
+        'trains_hub' => [
             'vi' => ['seo_body' => 'Vé cano cao tốc và xe kết nối Hội An / Đà Nẵng — Cù Lao Chàm qua :brand: lịch rõ, gồm phí khu bảo tồn khi áp dụng.'],
 
 

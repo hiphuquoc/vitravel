@@ -14,7 +14,6 @@ class HomeFeaturedService extends Model
 
     /** @var list<string> */
     public const TRANSPORT_CLUSTERS = [
-        Service::CLUSTER_FERRY,
         Service::CLUSTER_TRAIN,
     ];
 

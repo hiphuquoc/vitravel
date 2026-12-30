@@ -55,6 +55,7 @@ autourasia-clone-docs/
 | `17-stay-crawl-vps-aapanel.md` | **VPS aaPanel** — Node/Puppeteer/Chrome + `.env` (`STAY_CRAWL_CHROME`, path `/www/wwwroot/vitravel.net`) |
 | `17-hotel-map-engine-technical-spec.md` | **Map khách sạn** — Mapbox, tọa độ, identity nguồn |
 | [`18-stay-catalog-platform.md`](18-stay-catalog-platform.md) | **Catalog chỗ nghỉ dùng chung** — crawler/filter/rebuild ~10k, menu super_admin, phase giao việc (chưa code) |
+| [`19-hub-structure.md`](19-hub-structure.md) | **Cấu trúc hub cố định** — 9 hub dùng chung, bật/tắt nhánh, migration dữ liệu |
 | [`decisions/ADR-001-stay-catalog-canonical.md`](decisions/ADR-001-stay-catalog-canonical.md) | **ADR** — canonical property + projection dự án con |
 | [`decisions/booking-filter-sidebar.md`](decisions/booking-filter-sidebar.md) | **Filter Booking** — cấu trúc sidebar, bung «Hiển thị thêm», chính sách lấy/bỏ nhóm |
 | `gcs-standard.md` | Chuẩn GCS đa dự án |
@@ -64,7 +65,8 @@ autourasia-clone-docs/
 
 - **UI public:** Laravel 13 + Blade, dữ liệu qua `ViewDataService` (DB + fallback `SampleData`).
 - **Backend:** Controllers, FormRequests, Services (`SeoService`, `MediaService`, `ViewDataService`), lead POST endpoints.
-- **Dịch vụ (5 cụm — public):** vé tàu, máy bay, **lưu trú** ([`16-accommodation-stays.md`](16-accommodation-stays.md)), vui chơi, dịch vụ khác — hub/listing/chi tiết qua `ServiceController` + `RoutingController` (SEO types `trains_hub` … `service`). Seed keys trong **`project/seed_{name}.php`**: `service_clusters`, `service_categories`, `services`, `service_listing_faqs`. Config: `config/services_catalog.php`, hubs trong `config/seo.php`.
+- **Hub:** 9 hub cố định cho mọi dự án; dự án có thể tắt từng nhánh trong admin ([`19-hub-structure.md`](19-hub-structure.md)).
+- **Dịch vụ (5 cụm — public):** di chuyển (tàu / xe), máy bay, **lưu trú** ([`16-accommodation-stays.md`](16-accommodation-stays.md)), vui chơi, dịch vụ khác — hub/listing/chi tiết qua `ServiceController` + `RoutingController` (SEO types `trains_hub` … `service`). Seed keys trong **`project/seed_{name}.php`**: `service_clusters`, `service_categories`, `services`, `service_listing_faqs`. Config: `config/services_catalog.php`, hubs trong `config/seo.php`.
 - **Header:** `headerMain` hiển thị **Điểm đến**, **Du thuyền** và **5 cụm dịch vụ** (mega menu); **Cẩm nang**, **Về chúng tôi**, **Liên hệ** (và mục phụ) chuyển vào drawer icon **Thêm** (`.header-more-btn` / `.header-more-panel`).
 - **Admin:** **`https://admin.vitravel.dev/`** (prod: `admin.vitravel.net`) — Next.js Admin Console (repo `admin.vitravel.dev`, static `out/`). API: `/api/v1/admin/*` trên Laravel (+ CORS). Đăng nhập: `admin@vitravel.dev` / `111111`. URL cũ `/he-thong/*` redirect sang `ADMIN_APP_URL`.
 - **AI:** dịch trang + xây dựng chương trình chi tiết; registry prompt DB (`ai:sync-prompts`); docs [`14-ai-system-prompts.md`](14-ai-system-prompts.md).
@@ -93,12 +95,12 @@ npm run build   # Node 20+ — commit public/build/ cùng repo rồi deploy
 | Gói Tour | `/tours/packages/` |
 | Danh mục Tour | `/tours/categories/` |
 | Chủ đề Tour | `/tours/themes/` |
+| Dịch vụ | `/services/products/`, `/services/categories/` |
+| Hub | `/settings/hubs/{hubKey}/` |
 
 > Blade admin cũ đã retire. Roadmap mở rộng module trên console Next.js.
 
 Các module brand còn lại (gallery placeholder, video, cảm nhận…) theo cùng pattern CRUD.
-
-**Roadmap (chưa có admin):** catalogue dịch vụ (`services`, `service_categories`) — hiện chỉ seed + public UI.
 
 ## Điểm khác biệt quan trọng so với bản khảo sát ban đầu (chỉ dựa trên text)
 

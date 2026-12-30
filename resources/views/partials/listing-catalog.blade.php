@@ -12,9 +12,15 @@
     $seedCount = $listing['seedCount'];
     $seedCursor = $listing['seedCursor'] ?? null;
     $seedHasMore = (bool) ($listing['seedHasMore'] ?? false);
-    $selectedSort = (string) request('sort', 'popular');
-    if (! in_array($selectedSort, ['popular', 'newest', 'price_asc', 'price_desc', 'rating_desc', 'duration_asc'], true)) {
+    $selectedSort = request()->query('sort', 'popular');
+    if (! is_string($selectedSort) || ! in_array($selectedSort, ['popular', 'newest', 'price_asc', 'price_desc', 'rating_desc', 'duration_asc'], true)) {
         $selectedSort = 'popular';
+    }
+    $initialFilters = \App\Support\ListingChrome::initialFilters($listing);
+    if ($initialFilters !== [] || $selectedSort !== 'popular' || request()->filled('min_price') || request()->filled('max_price')) {
+        // Seed SSR là danh sách mặc định: để client tải đúng kết quả đã lọc.
+        $hasSeed = false;
+        $seedHtml = '';
     }
 
     $labelMap = [];
@@ -79,7 +85,7 @@
         'params' => $listing['endpointParams'],
         'syncUrl' => (bool) $listing['syncUrl'],
         'lockedFilters' => $listing['filterDefaults'],
-        'filters' => [],
+        'filters' => (object) $initialFilters,
         'labelMap' => $labelMap,
         'priceMin' => (int) ($listing['priceMin'] ?? 0),
         'priceMax' => (int) ($listing['priceMax'] ?? 10000000),

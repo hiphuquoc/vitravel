@@ -4,29 +4,44 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title', seo_home_title())</title>
-    <meta name="description" content="@yield('meta_description', seo_default_description())">
-    <meta property="og:title" content="@yield('title', seo_home_title())">
-    <meta property="og:description" content="@yield('meta_description', seo_default_description())">
-    <meta property="og:type" content="website">
-    <meta property="og:locale" content="{{ current_locale() === 'en' ? 'en_US' : 'vi_VN' }}">
-    <link rel="canonical" href="{{ canonical_url() }}">
-
     @php
+        $seo = page_seo()->build([
+            'title' => (string) $__env->yieldContent('title'),
+            'meta_description' => (string) $__env->yieldContent('meta_description'),
+            'og_image' => (string) $__env->yieldContent('og_image'),
+        ]);
         $siteLogoUrl = site_logo_url();
     @endphp
+    <title>{{ $seo['title'] }}</title>
+    <meta name="description" content="{{ $seo['description'] }}">
+    <meta name="robots" content="{{ $seo['robots'] }}">
+    @if ($seo['canonical'])
+        <link rel="canonical" href="{{ $seo['canonical'] }}">
+    @endif
+    @foreach ($seo['alternates'] as $hreflang => $href)
+        <link rel="alternate" hreflang="{{ $hreflang }}" href="{{ $href }}">
+    @endforeach
+    <meta property="og:site_name" content="{{ $seo['site_name'] }}">
+    <meta property="og:title" content="{{ $seo['title'] }}">
+    <meta property="og:description" content="{{ $seo['description'] }}">
+    <meta property="og:type" content="{{ $seo['og_type'] }}">
+    <meta property="og:locale" content="{{ $seo['og_locale'] }}">
+    @if ($seo['canonical'])
+        <meta property="og:url" content="{{ $seo['canonical'] }}">
+    @endif
     @if ($siteLogoUrl)
         <link rel="icon" href="{{ $siteLogoUrl }}">
         <link rel="apple-touch-icon" href="{{ $siteLogoUrl }}">
     @endif
-    @hasSection('og_image')
-        <meta property="og:image" content="@yield('og_image')">
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:image" content="@yield('og_image')">
-    @elseif ($siteLogoUrl)
-        <meta property="og:image" content="{{ $siteLogoUrl }}">
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:image" content="{{ $siteLogoUrl }}">
+    <meta name="twitter:card" content="{{ $seo['image'] ? 'summary_large_image' : 'summary' }}">
+    <meta name="twitter:title" content="{{ $seo['title'] }}">
+    <meta name="twitter:description" content="{{ $seo['description'] }}">
+    @if ($seo['twitter_site'])
+        <meta name="twitter:site" content="{{ $seo['twitter_site'] }}">
+    @endif
+    @if ($seo['image'])
+        <meta property="og:image" content="{{ $seo['image'] }}">
+        <meta name="twitter:image" content="{{ $seo['image'] }}">
     @endif
 
     @php

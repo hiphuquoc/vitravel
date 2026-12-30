@@ -8,13 +8,13 @@ declare(strict_types=1);
  * Mỗi project ghi file riêng: storage/app/sitemaps/{projectCode}/…
  * (disk `sitemap`, KHÔNG dùng disk `local` = storage/app/private)
  *
- * Cây URL (ưu tiên ngôn ngữ):
+ * Cây URL (index phẳng, chỉ gồm locale có nội dung thật):
  *   /sitemap.xml
- *     → /sitemap/vi.xml
- *     → /sitemap/en.xml
- *          → /sitemap/vi/pages.xml
- *          → /sitemap/vi/service_stay-1.xml           (khách sạn)
- *          → /sitemap/vi/service_category_stay-1.xml   (danh mục khách sạn)
+ *     → /sitemap/vi/pages.xml
+ *     → /sitemap/vi/service_stay-1.xml           (khách sạn)
+ *     → /sitemap/vi/service_category_stay-1.xml   (danh mục khách sạn)
+ *     → /sitemap/en/…
+ *   /sitemap/vi.xml — index riêng của một ngôn ngữ (tùy chọn nộp Search Console)
  *
  * Serve theo Host → ProjectContext. Generate: php artisan sitemap:generate
  */
@@ -89,7 +89,6 @@ return [
         'guide_hub' => '0.9',
         'stays_hub' => '0.9',
         'trains_hub' => '0.8',
-        'ferries_hub' => '0.8',
         'flights_hub' => '0.8',
         'experiences_hub' => '0.8',
         'extras_hub' => '0.7',
@@ -99,7 +98,6 @@ return [
         'service_category' => '0.7',
         'service_category_stay' => '0.75',
         'service_category_train' => '0.7',
-        'service_category_ferry' => '0.7',
         'service_category_flight' => '0.7',
         'service_category_experience' => '0.7',
         'service_category_other' => '0.65',
@@ -110,7 +108,6 @@ return [
         'service' => '0.7',
         'service_stay' => '0.8',
         'service_train' => '0.7',
-        'service_ferry' => '0.7',
         'service_flight' => '0.7',
         'service_experience' => '0.7',
         'service_other' => '0.6',

@@ -60,7 +60,7 @@ class HtmlCacheService
 
     public function __construct()
     {
-        $this->useHtmlCache   = (bool) env('APP_CACHE_HTML', false);
+        $this->useHtmlCache   = (bool) config('html_cache.enabled', false);
         $this->cacheFolder    = trim(config('html_cache.folderSave', 'public/caches'), '/');
         $this->extension      = config('html_cache.extension', 'html');
         $this->fileTtl        = (int) config('html_cache.ttl', 2592000);
@@ -93,22 +93,49 @@ class HtmlCacheService
     /**
      * @param bool $allowHomepagePersist Chỉ true từ HomeController — trang con không bao giờ ghi home.html.gz
      */
+    public const CSRF_PLACEHOLDER = '__VT_CSRF_TOKEN__';
+
+    /** HIT | MISS | BYPASS | OFF của lần gọi gần nhất. */
+    public string $lastStatus = 'OFF';
+
     public function getOrRender(string $cacheKey, callable $renderCallback, bool $allowHomepagePersist = false): ?string
     {
+        $render = static function () use ($renderCallback) {
+            $html = $renderCallback();
+            if (is_string($html) && str_contains($html, '<html')) {
+                $html = app(InternalLinkResolver::class)->rewriteHtml($html);
+            }
+
+            return is_string($html) && config('html_cache.compact', true)
+                ? \App\Support\HtmlCompactor::compact($html)
+                : $html;
+        };
+
         if (!$this->useHtmlCache || $cacheKey === '') {
-            return $renderCallback();
+            $this->lastStatus = 'OFF';
+
+            return $render();
+        }
+
+        if ($this->shouldBypass()) {
+            $this->lastStatus = 'BYPASS';
+
+            return $render();
         }
 
         $cachePath = $this->buildCachePath($cacheKey);
 
         if ($html = $this->getFromDisk($cachePath)) {
+            $this->lastStatus = 'HIT';
+
             return $this->prepareHtmlForServe($html);
         }
 
-        $html = $renderCallback();
+        $this->lastStatus = 'MISS';
+        $html = $render();
         if (!empty($html) && $this->isRequestHostAllowedToWriteCache()) {
             if ($this->shouldPersistCacheKey($cacheKey, $allowHomepagePersist)) {
-                $this->saveToDisk($cachePath, $html);
+                $this->saveToDisk($cachePath, $this->stripCsrf($html));
             } elseif (self::isHomepageCacheKey($cacheKey) && config('app.debug')) {
                 Log::debug('HtmlCache: skipped writing homepage cache file on non-home route', [
                     'cache_key' => $cacheKey,
@@ -117,6 +144,50 @@ class HtmlCacheService
             }
         }
         return $html ?: null;
+    }
+
+    /** Request có trạng thái riêng của người dùng thì render trực tiếp, không đọc/ghi cache. */
+    private function shouldBypass(): bool
+    {
+        $request = request();
+        if (! $request->isMethodSafe()) {
+            return true;
+        }
+        foreach (\App\Support\ListingChrome::QUERY_KEYS as $key) {
+            if ($request->query->has($key)) {
+                return true;
+            }
+        }
+        if ($request->query->has('preview')) {
+            return true;
+        }
+        if ($request->hasSession()) {
+            $session = $request->session();
+            if ($session->has('success') || $session->has('errors') || $session->has('_old_input')
+                || $session->get('_flash.old', []) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function currentCsrf(): ?string
+    {
+        $request = request();
+        if (! $request->hasSession()) {
+            return null;
+        }
+        $token = (string) $request->session()->token();
+
+        return $token !== '' ? $token : null;
+    }
+
+    private function stripCsrf(string $html): string
+    {
+        $token = $this->currentCsrf();
+
+        return $token ? str_replace($token, self::CSRF_PLACEHOLDER, $html) : $html;
     }
 
     /**
@@ -617,6 +688,11 @@ class HtmlCacheService
         $origin = strtolower(ProjectHostResolver::currentBaseUrl());
         $originDir = (preg_replace('/[^a-z0-9.-]+/', '-', $origin) ?: 'origin');
 
+        // Giới hạn tên file 255 byte của filesystem.
+        if (strlen($clean) > 200) {
+            $clean = substr($clean, 0, 160).'-'.md5($clean);
+        }
+
         return $this->cacheFolder.'/'.self::projectCacheNamespace().'/'.$originDir.'/'.$clean.'.'.$this->extension;
     }
 
@@ -688,7 +764,11 @@ class HtmlCacheService
 
     private function prepareHtmlForServe(string $html): string
     {
-        return $this->prepareHtmlForCache($html);
+        if (str_contains($html, self::CSRF_PLACEHOLDER)) {
+            $html = str_replace(self::CSRF_PLACEHOLDER, (string) $this->currentCsrf(), $html);
+        }
+
+        return $html;
     }
 
     /**
@@ -857,6 +937,8 @@ class HtmlCacheService
             if ($lastModified === false) return false;
             /* Stale ngay khi rebuild assets (manifest mtime mới hơn cache). */
             if ($this->assetVersionAt && $lastModified < $this->assetVersionAt) return false;
+            $invalidated = \App\Support\HtmlCacheInvalidator::invalidatedAt(self::projectCacheNamespace());
+            if ($invalidated > 0 && $lastModified <= $invalidated) return false;
             return (time() - $lastModified) <= $this->fileTtl;
         } catch (\Throwable $e) {
             return false;

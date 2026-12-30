@@ -12,6 +12,19 @@ function vitravel_build_nav_menu(array $seedData): array
 {
     $nav = is_array($seedData['nav'] ?? null) ? $seedData['nav'] : [];
     $clusters = is_array($seedData['service_clusters'] ?? null) ? $seedData['service_clusters'] : [];
+    // Bổ sung đủ 5 cụm cố định; cụm seed không khai báo được ẩn khỏi menu.
+    $declared = array_column(array_filter($clusters, 'is_array'), 'code');
+    foreach ((array) config('services_catalog.clusters', []) as $code => $cfg) {
+        if (! in_array($code, $declared, true)) {
+            $clusters[] = [
+                'code' => $code,
+                'nav_label' => $cfg['nav_label'],
+                'label' => $cfg['label'],
+                'sort' => 10 + (int) $cfg['sort'],
+                'is_active' => $declared === [],
+            ];
+        }
+    }
 
     $pick = static function (mixed $val, string $fallback): array {
         if (is_array($val)) {
@@ -61,6 +74,7 @@ function vitravel_build_nav_menu(array $seedData): array
             'key' => 'svc_'.$code,
             'reference' => $code,
             'sort' => (int) ($row['sort'] ?? $sortBase),
+            'is_active' => ($row['is_active'] ?? true) !== false,
             'label' => $pick($row['nav_label'] ?? null, $code),
             'lead_label' => [
                 'vi' => 'Tất cả '.mb_strtolower((string) ($row['nav_label'] ?? $code)),

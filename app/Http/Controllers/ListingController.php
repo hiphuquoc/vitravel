@@ -20,7 +20,7 @@ class ListingController extends Controller
 
         [$offset, $limit, $isAppend] = $this->extractPagination($request, $tours);
 
-        return $this->cardsResponse($tours, 'tour', $request->input('variant', 'wide'), $offset, $limit, $isAppend);
+        return $this->cardsResponse($tours, 'tour', (string) $request->input('variant', 'wide'), $offset, $limit, $isAppend);
     }
 
     public function cruises(Request $request): JsonResponse
@@ -29,7 +29,7 @@ class ListingController extends Controller
 
         [$offset, $limit, $isAppend] = $this->extractPagination($request, $cruises);
 
-        return $this->cardsResponse($cruises, 'cruise', $request->input('variant', 'wide'), $offset, $limit, $isAppend);
+        return $this->cardsResponse($cruises, 'cruise', (string) $request->input('variant', 'wide'), $offset, $limit, $isAppend);
     }
 
     public function featuredTours(Request $request): JsonResponse
@@ -40,6 +40,8 @@ class ListingController extends Controller
             $this->data->featuredTours($limit),
             'tour',
             'compact',
+            0,
+            $limit,
         );
     }
 
@@ -51,13 +53,15 @@ class ListingController extends Controller
             $this->data->featuredCruises($limit),
             'cruise',
             'compact',
+            0,
+            $limit,
         );
     }
 
     public function featuredServices(Request $request): JsonResponse
     {
-        $cluster = (string) $request->input('cluster', 'train');
-        if ($cluster === '' || ! config("services_catalog.clusters.{$cluster}")) {
+        $cluster = \App\Support\HubRegistry::normalizeCluster((string) $request->input('cluster', 'train'));
+        if ($cluster === '' || ! config("services_catalog.clusters.{$cluster}") || ! \App\Support\HubRegistry::isClusterEnabled($cluster)) {
             return response()->json(['count' => 0, 'html' => '', 'has_more' => false], 404);
         }
 
@@ -67,6 +71,8 @@ class ListingController extends Controller
             $this->data->featuredServices($cluster, $limit),
             'service',
             'compact',
+            0,
+            $limit,
         );
     }
 
@@ -78,13 +84,15 @@ class ListingController extends Controller
             $this->data->featuredSupportServices($limit),
             'service',
             'compact',
+            0,
+            $limit,
         );
     }
 
     public function services(Request $request): JsonResponse
     {
-        $cluster = (string) $request->input('cluster', '');
-        if ($cluster === '' || ! config("services_catalog.clusters.{$cluster}")) {
+        $cluster = \App\Support\HubRegistry::normalizeCluster((string) $request->input('cluster', ''));
+        if ($cluster === '' || ! config("services_catalog.clusters.{$cluster}") || ! \App\Support\HubRegistry::isClusterEnabled($cluster)) {
             return response()->json(['count' => 0, 'html' => '', 'has_more' => false], 404);
         }
 
@@ -109,7 +117,7 @@ class ListingController extends Controller
         $amenities = $extractArray('amenity');
         $stars = $extractArray('star');
 
-        $search = $request->filled('q') ? trim((string) $request->input('q')) : null;
+        $search = $request->filled('q') ? mb_substr(trim((string) $request->input('q')), 0, 120) : null;
         $minPrice = $request->filled('min_price') ? (float) $request->input('min_price') : null;
         $maxPrice = $request->filled('max_price') ? (float) $request->input('max_price') : null;
         $sort = $this->normalizeSort((string) $request->input('sort', 'popular'));
@@ -162,43 +170,8 @@ class ListingController extends Controller
     public function related(Request $request): JsonResponse
     {
         $kind = (string) $request->input('kind', 'tour');
-        $exclude = (string) $request->input('exclude', '');
         $limit = max(1, min(6, (int) $request->input('limit', 3)));
-
-        if ($kind === 'service' || $kind === 'stay') {
-            $cluster = (string) $request->input('cluster', 'stay');
-            $category = (string) $request->input('category', '');
-            $categoryId = $request->filled('category_id') ? (int) $request->input('category_id') : null;
-            $serviceId = $request->filled('service_id') ? (int) $request->input('service_id') : null;
-
-            if ($categoryId) {
-                $items = $this->data->relatedServicesForCategory($cluster, $categoryId, $serviceId, $limit);
-            } else {
-                $cat = $category !== '' ? $this->data->serviceCategory($cluster, $category) : null;
-                $catId = $cat['id'] ?? null;
-                $items = $catId ? $this->data->relatedServicesForCategory($cluster, $catId, $serviceId, $limit) : [];
-            }
-
-            if ($items === []) {
-                return response()->json([
-                    'count' => 0,
-                    'html' => '',
-                    'has_more' => false,
-                    'cursor' => null,
-                    'next_cursor' => null,
-                ]);
-            }
-
-            return $this->cardsResponse($items, 'service', 'compact');
-        }
-
-        if ($kind === 'cruise') {
-            $type = (string) $request->input('type', '');
-            $items = $this->data->relatedCruisesForDetail($exclude, $type !== '' ? $type : null, $limit);
-        } else {
-            $country = (string) $request->input('country', '');
-            $items = $this->data->relatedToursForDetail($exclude, $country !== '' ? $country : null, $limit);
-        }
+        $items = $this->data->relatedForDetail($request->query(), $limit);
 
         if ($items === []) {
             return response()->json([
@@ -210,7 +183,13 @@ class ListingController extends Controller
             ]);
         }
 
-        return $this->cardsResponse($items, $kind === 'cruise' ? 'cruise' : 'tour', 'compact');
+        $cardKind = match ($kind) {
+            'service', 'stay' => 'service',
+            'cruise' => 'cruise',
+            default => 'tour',
+        };
+
+        return $this->cardsResponse($items, $cardKind, 'compact');
     }
 
     /**
@@ -231,15 +210,14 @@ class ListingController extends Controller
             $afterIndex = -1;
 
             foreach ($items as $idx => $item) {
-                $id = (string) ($item['id'] ?? '');
-                $slug = (string) ($item['slug'] ?? '');
-                if ($id === $cursor || $slug === $cursor || (string) $idx === $cursor) {
+                if ((string) ($item['id'] ?? $item['slug'] ?? '') === $cursor) {
                     $afterIndex = $idx;
                     break;
                 }
             }
 
-            $offset = $afterIndex >= 0 ? $afterIndex + 1 : 0;
+            // Cursor không còn trong danh sách: dừng phân trang thay vì lặp lại từ đầu.
+            $offset = $afterIndex >= 0 ? $afterIndex + 1 : count($items);
             $isAppend = true;
 
             return [$offset, $limit, $isAppend];
@@ -482,11 +460,6 @@ class ListingController extends Controller
                         return true;
                     }
 
-                    $cluster = (string) ($s['cluster'] ?? '');
-                    if ($cluster !== '' && in_array('_cluster_'.$cluster, $categories, true)) {
-                        return true;
-                    }
-
                     return false;
                 }
             ));
@@ -509,7 +482,7 @@ class ListingController extends Controller
             $items = array_values(array_filter($items, function (array $item) use ($durations) {
                 $days = (int) ($item['days'] ?? 0);
 
-                return collect($durations)->contains(fn (string $bucket) => match ($bucket) {
+                return collect($durations)->contains(fn ($bucket) => match ((string) $bucket) {
                     'lt7' => $days < 7,
                     '7-10' => $days >= 7 && $days <= 10,
                     '11-15' => $days >= 11 && $days <= 15,

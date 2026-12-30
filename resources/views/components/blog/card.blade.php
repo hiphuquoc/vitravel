@@ -1,14 +1,10 @@
 @props(['article'])
 
 @php
-    $href = filled($article['slugFull'] ?? null)
-        ? url(seo_url($article['slugFull']))
-        : (filled($article['slug'] ?? null)
-            ? locale_route('guide.show', [
-                'country' => $article['countrySlug'] ?: ($article['categorySlug'] ?? ''),
-                'slug' => $article['slug'],
-            ])
-            : locale_route('guide.index'));
+    $href = seo_link($article, 'guide.show', [
+        'country' => ($article['categorySlug'] ?? '') ?: ($article['countrySlug'] ?? ''),
+        'slug' => $article['slug'] ?? '',
+    ]);
 @endphp
 
 <article {{ $attributes->merge(['class' => 'card group flex flex-col overflow-hidden transition hover:-translate-y-1 hover:shadow-(--shadow-card-hover)']) }}>

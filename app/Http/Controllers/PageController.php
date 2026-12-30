@@ -42,6 +42,9 @@ class PageController extends Controller
 
     public function team()
     {
+        abort_unless(hub_enabled('team_hub'), 404);
+
+
         return $this->cachedHtmlResponse(fn () => view('pages.team', [
             'team' => $this->data->team(),
             'chrome' => $this->data->pageChrome('team'),
@@ -50,13 +53,14 @@ class PageController extends Controller
 
     public function teamShow(TeamMember $member)
     {
-        abort_unless($member->is_active, 404);
+        abort_unless($member->is_active && hub_enabled('team_hub'), 404);
 
-        $payload = $this->data->formatTeamMember($member);
+        return $this->cachedHtmlResponse(function () use ($member) {
+            $payload = $this->data->formatTeamMember($member);
+            page_seo()->image($payload['image'] ?? null);
 
-        return $this->cachedHtmlResponse(fn () => view('pages.team-show', [
-            'member' => $payload,
-        ])->render());
+            return view('pages.team-show', ['member' => $payload])->render();
+        });
     }
 
     public function reviews()

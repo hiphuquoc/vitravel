@@ -1,14 +1,13 @@
 @php
-    $destinations = view_data()->countries();
-    $cruiseTypes = view_data()->cruiseTypes();
-    $guideCountries = array_values(array_filter($destinations, fn ($c) => $c['slug'] !== 'tour-ket-hop'));
-    $blogCategories = view_data()->blogCategories();
+    $destinations = hub_enabled('tours_hub') ? view_data()->countries() : [];
+    $guideVisible = hub_enabled('guide_hub') && ! in_array('guide_hub', \App\Services\PageSeo::emptyHubs(), true);
+    $blogCategories = view_data()->filledBlogCategories();
     $searchDestinations = array_map(fn ($c) => [
         'name' => $c['name'],
         'slug' => $c['slug'],
         'tagline' => $c['tagline'] ?? '',
         'count' => $c['tourCount'] ?? 0,
-        'url' => locale_route('tours.index', $c['slug']),
+        'url' => seo_link($c, 'tours.index', $c['slug']),
     ], $destinations);
     $searchTours = array_values(array_filter(array_map(function (array $t) {
         $slug = (string) ($t['slug'] ?? '');
@@ -16,12 +15,8 @@
             return null;
         }
         $country = (string) ($t['countrySlug'] ?? '');
-        $url = filled($country)
-            ? locale_route('tours.show', ['country' => $country, 'slug' => $slug])
-            : (filled($t['slugFull'] ?? null)
-                ? seo_url((string) $t['slugFull'])
-                : locale_route('tours.show', ['slug' => $slug]));
-        if ($url === '' || $url === url('/')) {
+        $url = seo_link($t, 'tours.show', array_filter(['country' => $country, 'slug' => $slug]));
+        if ($url === '' || $url === url('/') || $url === locale_route('tours.hub')) {
             return null;
         }
 
@@ -351,6 +346,9 @@
                                     @if (! ($navItem['is_active'] ?? true))
                                         @continue
                                     @endif
+                                    @if (($navItem['item_key'] ?? '') === 'blogs_heading' && ! $guideVisible)
+                                        @continue
+                                    @endif
                                     @if (($navItem['kind'] ?? '') === 'heading')
                                         <p class="nav-panel-group__title">{{ $navItem['label'] }}</p>
                                     @elseif (($navItem['kind'] ?? '') === 'route_link')
@@ -362,14 +360,14 @@
                                                 </span>
                                             </a>
                                         @endif
-                                    @elseif (($navItem['kind'] ?? '') === 'blog_menu')
+                                    @elseif (($navItem['kind'] ?? '') === 'blog_menu' && $guideVisible)
                                         <a href="{{ locale_route('guide.index') }}" class="nav-panel-link">
                                             <span class="nav-panel-item-row">
                                                 <span class="font-medium text-primary-700">{{ $navItem['label'] ?? 'Tất cả bài viết' }}</span>
                                             </span>
                                         </a>
                                         @foreach ($blogCategories as $bCat)
-                                            <a href="{{ locale_route('guide.category', ['category' => $bCat['slug']]) }}" class="nav-panel-link">
+                                            <a href="{{ seo_link($bCat, 'guide.category', ['category' => $bCat['slug']]) }}" class="nav-panel-link">
                                                 <span class="nav-panel-item-row">
                                                     <span>{{ $bCat['name'] }}</span>
                                                     @if (($bCat['count'] ?? 0) > 0)
@@ -600,7 +598,7 @@
                             <li>
                                 <a href="{{ locale_route('contact') }}" class="mobile-nav-drawer__tree-link" @click="closeMobileNav()">Liên hệ</a>
                             </li>
-                            @if (Route::has('team'))
+                            @if (Route::has('team') && hub_enabled('team_hub'))
                                 <li>
                                     <a href="{{ locale_route('team') }}" class="mobile-nav-drawer__tree-link" @click="closeMobileNav()">Đội ngũ</a>
                                 </li>
@@ -611,17 +609,19 @@
                                 </li>
                             @endif
                         </ul>
+                        @if ($guideVisible)
                         <p class="mobile-nav-drawer__tree-group-title">Cẩm nang</p>
                         <ul class="mobile-nav-drawer__tree">
                             <li>
                                 <a href="{{ locale_route('guide.index') }}" class="mobile-nav-drawer__tree-link mobile-nav-drawer__tree-link--lead" @click="closeMobileNav()">Tất cả bài viết</a>
                             </li>
-                            @foreach ($guideCountries as $c)
+                            @foreach ($blogCategories as $bCat)
                                 <li @class(['mobile-nav-drawer__tree-item--last' => $loop->last])>
-                                    <a href="{{ locale_route('guide.country', ['country' => $c['slug']]) }}" class="mobile-nav-drawer__tree-link" @click="closeMobileNav()">Cẩm nang {{ $c['name'] }}</a>
+                                    <a href="{{ seo_link($bCat, 'guide.category', ['category' => $bCat['slug']]) }}" class="mobile-nav-drawer__tree-link" @click="closeMobileNav()">{{ $bCat['name'] }}</a>
                                 </li>
                             @endforeach
                         </ul>
+                        @endif
                         <p class="mobile-nav-drawer__tree-group-title">Thư viện</p>
                         <ul class="mobile-nav-drawer__tree">
                             <li>

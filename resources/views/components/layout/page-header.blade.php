@@ -6,11 +6,13 @@
     'bannerSrc' => null,   // URL variant lg/full — first-view / LCP
     'bannerSrcset' => null,
     'bannerAlt' => null,
+    'headingTag' => 'h1',
 ])
 
 {{-- Pattern chuẩn toàn site: banner ảnh + card trắng chứa H1/breadcrumb đè lên --}}
 @php
     $bannerAltText = $bannerAlt ?? ('Ảnh banner: '.$title);
+    page_seo()->image($bannerSrc);
 @endphp
 
 @if (filled($bannerSrc))
@@ -50,7 +52,7 @@
         <div class="page-header__card-wrap">
             <div class="card page-header__card">
                 <x-layout.breadcrumb :items="$breadcrumbs" class="breadcrumb--page" />
-                <h1 class="page-header__title">{{ $title }}</h1>
+                <{{ $headingTag }} class="page-header__title">{{ $title }}</{{ $headingTag }}>
                 @php
                     $subtitleText = filled($subtitle)
                         ? trim(html_entity_decode(strip_tags((string) $subtitle), ENT_QUOTES | ENT_HTML5, 'UTF-8'))

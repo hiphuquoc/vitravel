@@ -250,6 +250,28 @@ final class ProjectSeed
             }
         }
 
+        // Seed cũ dùng cụm ferry: gộp vào cụm di chuyển.
+        foreach (['services', 'service_categories'] as $listKey) {
+            foreach ((array) ($data[$listKey] ?? []) as $i => $row) {
+                if (is_array($row) && isset($row['cluster'])) {
+                    $data[$listKey][$i]['cluster'] = HubRegistry::normalizeCluster((string) $row['cluster']);
+                }
+            }
+        }
+        foreach ((array) ($data['service_clusters'] ?? []) as $i => $row) {
+            if (is_array($row) && isset($row['code'])) {
+                $code = HubRegistry::normalizeCluster((string) $row['code']);
+                $data['service_clusters'][$i]['code'] = $code;
+                $data['service_clusters'][$i]['hub_key'] = HubRegistry::hubForCluster($code) ?? ($row['hub_key'] ?? null);
+            }
+        }
+        foreach ((array) config('services_catalog.legacy_hubs', []) as $old => $new) {
+            if (isset($data['listing_hubs'][$old])) {
+                $data['listing_hubs'][$new] ??= $data['listing_hubs'][$old];
+                unset($data['listing_hubs'][$old]);
+            }
+        }
+
         return $data;
     }
 

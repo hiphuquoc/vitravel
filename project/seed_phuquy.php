@@ -2786,7 +2786,7 @@ $__phuquySeed = array(
 /* ── company + catalogue dịch vụ (gom trong seed dự án — 1 file / 1 PROJECT_SEED) ── */
 $__servicesSeed = [
     'service_clusters' => [
-        ['code' => 'ferry', 'nav_label' => 'Tàu / Xe', 'label' => 'Vé tàu cao tốc & xe khách', 'icon' => 'ship', 'hub_key' => 'ferries_hub', 'sort' => 1],
+        ['code' => 'train', 'nav_label' => 'Tàu / Xe', 'label' => 'Vé tàu cao tốc & xe khách', 'icon' => 'ship', 'hub_key' => 'trains_hub', 'sort' => 1],
         ['code' => 'flight', 'nav_label' => 'Máy bay & đưa đón', 'label' => 'Vé máy bay & đưa đón sân bay', 'icon' => 'plane', 'hub_key' => 'flights_hub', 'sort' => 2],
         ['code' => 'stay', 'nav_label' => 'Lưu trú', 'label' => 'Khách sạn, resort & homestay', 'icon' => 'building', 'hub_key' => 'stays_hub', 'sort' => 3],
         ['code' => 'experience', 'nav_label' => 'Vui chơi', 'label' => 'Vé vui chơi & trải nghiệm', 'icon' => 'sparkles', 'hub_key' => 'experiences_hub', 'sort' => 4],
@@ -2795,10 +2795,10 @@ $__servicesSeed = [
 
     'service_categories' => [
         // FERRY — hãng tàu cao tốc tuyến Phan Thiết ↔ Phú Quý
-        ['cluster' => 'ferry', 'slug' => 'superdong-phan-thiet-phu-quy', 'name' => 'Superdong — Phan Thiết ↔ Phú Quý', 'sort' => 1, 'intro' => 'Tàu Superdong Phú Quý I & II (Công ty CP Tàu cao tốc Superdong – Kiên Giang). Tuyến Phan Thiết ↔ Phú Quý, lịch theo thủy triều và thời tiết.'],
-        ['cluster' => 'ferry', 'slug' => 'phu-quoc-express-phan-thiet', 'name' => 'Phú Quốc Express — tàu Trưng Trắc', 'sort' => 2, 'intro' => 'Hãng Phú Quốc Express khai thác tàu hai thân Trưng Trắc trên tuyến Phan Thiết ↔ Phú Quý — sức chứa lớn, hành trình khoảng 2 giờ.'],
-        ['cluster' => 'ferry', 'slug' => 'phu-quy-express-phan-thiet', 'name' => 'Phú Quý Express (Thành Thành Phát)', 'sort' => 3, 'intro' => 'Tàu cao tốc Phú Quý Express của Công ty TNHH VTHK Thành Thành Phát — tuyến Phan Thiết ↔ Phú Quý, khoảng 2 giờ 15 phút.'],
-        ['cluster' => 'ferry', 'slug' => 'xe-sai-gon-phan-thiet', 'name' => 'Sài Gòn — Phan Thiết (nối tàu)', 'sort' => 4, 'intro' => 'Xe limousine / xe khách tới cảng tàu khách Phan Thiết trước giờ xuất bến.'],
+        ['cluster' => 'train', 'slug' => 'superdong-phan-thiet-phu-quy', 'name' => 'Superdong — Phan Thiết ↔ Phú Quý', 'sort' => 1, 'intro' => 'Tàu Superdong Phú Quý I & II (Công ty CP Tàu cao tốc Superdong – Kiên Giang). Tuyến Phan Thiết ↔ Phú Quý, lịch theo thủy triều và thời tiết.'],
+        ['cluster' => 'train', 'slug' => 'phu-quoc-express-phan-thiet', 'name' => 'Phú Quốc Express — tàu Trưng Trắc', 'sort' => 2, 'intro' => 'Hãng Phú Quốc Express khai thác tàu hai thân Trưng Trắc trên tuyến Phan Thiết ↔ Phú Quý — sức chứa lớn, hành trình khoảng 2 giờ.'],
+        ['cluster' => 'train', 'slug' => 'phu-quy-express-phan-thiet', 'name' => 'Phú Quý Express (Thành Thành Phát)', 'sort' => 3, 'intro' => 'Tàu cao tốc Phú Quý Express của Công ty TNHH VTHK Thành Thành Phát — tuyến Phan Thiết ↔ Phú Quý, khoảng 2 giờ 15 phút.'],
+        ['cluster' => 'train', 'slug' => 'xe-sai-gon-phan-thiet', 'name' => 'Sài Gòn — Phan Thiết (nối tàu)', 'sort' => 4, 'intro' => 'Xe limousine / xe khách tới cảng tàu khách Phan Thiết trước giờ xuất bến.'],
 
         // FLIGHT
         ['cluster' => 'flight', 'slug' => 'noi-dia-toi-cam-ranh', 'name' => 'Vé nội địa tới Cam Ranh', 'sort' => 1, 'intro' => 'Bay tới CXR rồi đưa đón về bến tàu Phan Thiết / La Gi.'],
@@ -2826,7 +2826,7 @@ $__servicesSeed = [
     'services' => [
         // ── FERRY — hãng phổ biến tuyến Phan Thiết ↔ Phú Quý ───────────────
         [
-            'code' => 'ferry-superdong-phan-thiet', 'cluster' => 'ferry', 'category_slug' => 'superdong-phan-thiet-phu-quy',
+            'code' => 'ferry-superdong-phan-thiet', 'cluster' => 'train', 'category_slug' => 'superdong-phan-thiet-phu-quy',
             'title' => 'Superdong — Tàu cao tốc Phan Thiết → Phú Quý', 'slug' => 'superdong-tau-cao-toc-phan-thiet-phu-quy',
             'price_from' => 350000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 420,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Hãng quen thuộc', 'location_label' => 'Cảng Phan Thiết → Cảng Phú Quý',
@@ -2836,7 +2836,7 @@ $__servicesSeed = [
             'notes' => ['Tuyến không có giờ cố định cả năm — xác nhận lịch theo ngày đi trước khi thanh toán.'], 'attrs' => ['from' => 'Phan Thiết', 'to' => 'Phú Quý', 'duration_hours' => 2.5, 'operator' => 'Superdong', 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'ferry-pqe-trung-trac', 'cluster' => 'ferry', 'category_slug' => 'phu-quoc-express-phan-thiet',
+            'code' => 'ferry-pqe-trung-trac', 'cluster' => 'train', 'category_slug' => 'phu-quoc-express-phan-thiet',
             'title' => 'Phú Quốc Express — tàu Trưng Trắc Phan Thiết → Phú Quý', 'slug' => 'phu-quoc-express-tau-trung-trac-phan-thiet-phu-quy',
             'price_from' => 370000, 'currency' => 'VND', 'rating' => 4.8, 'review_count' => 385,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Tàu hai thân', 'location_label' => 'Cảng Phan Thiết → Cảng Phú Quý',
@@ -2846,7 +2846,7 @@ $__servicesSeed = [
             'notes' => ['Giá tham khảo ECO người lớn; VIP cao hơn. Trẻ em / cao tuổi có bảng giá riêng theo hãng.'], 'attrs' => ['from' => 'Phan Thiết', 'to' => 'Phú Quý', 'duration_hours' => 2, 'operator' => 'Phú Quốc Express', 'vehicle_type' => 'tàu cao tốc hai thân'],
         ],
         [
-            'code' => 'ferry-phu-quy-express', 'cluster' => 'ferry', 'category_slug' => 'phu-quy-express-phan-thiet',
+            'code' => 'ferry-phu-quy-express', 'cluster' => 'train', 'category_slug' => 'phu-quy-express-phan-thiet',
             'title' => 'Phú Quý Express — tàu cao tốc Phan Thiết → Phú Quý', 'slug' => 'phu-quy-express-tau-cao-toc-phan-thiet-phu-quy',
             'price_from' => 350000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 210,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Cảng Phan Thiết → Cảng Phú Quý',
@@ -2856,7 +2856,7 @@ $__servicesSeed = [
             'notes' => ['Lịch khai thác có thể tạm ngưng theo thời tiết — đổi ngày/hoàn theo chính sách hãng.'], 'attrs' => ['from' => 'Phan Thiết', 'to' => 'Phú Quý', 'duration_hours' => 2.25, 'operator' => 'Phú Quý Express', 'vehicle_type' => 'tàu cao tốc hai thân'],
         ],
         [
-            'code' => 'ferry-superdong-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'superdong-phan-thiet-phu-quy',
+            'code' => 'ferry-superdong-roundtrip', 'cluster' => 'train', 'category_slug' => 'superdong-phan-thiet-phu-quy',
             'title' => 'Vé khứ hồi Superdong Phan Thiết ↔ Phú Quý', 'slug' => 've-khu-hoi-superdong-phan-thiet-phu-quy',
             'price_from' => 680000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 198,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Phan Thiết ↔ Phú Quý',
@@ -2866,7 +2866,7 @@ $__servicesSeed = [
             'notes' => ['Chiều về nên chừa buffer nếu có hoạt động sáng trên đảo.'], 'attrs' => ['from' => 'Phan Thiết', 'to' => 'Phú Quý', 'duration_hours' => 2.5, 'operator' => 'Superdong', 'vehicle_type' => 'tàu cao tốc'],
         ],
         [
-            'code' => 'bus-sg-phan-thiet-ferry-connect', 'cluster' => 'ferry', 'category_slug' => 'xe-sai-gon-phan-thiet',
+            'code' => 'bus-sg-phan-thiet-ferry-connect', 'cluster' => 'train', 'category_slug' => 'xe-sai-gon-phan-thiet',
             'title' => 'Limousine Sài Gòn → cảng tàu Phan Thiết (nối Phú Quý)', 'slug' => 'limousine-sai-gon-ben-tau-phan-thiet',
             'price_from' => 220000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 205,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Nối tàu', 'location_label' => 'TP.HCM → Cảng tàu khách Phan Thiết',
@@ -3342,7 +3342,7 @@ return array_merge(
 
 'en' => ['seo_body' => 'Phu Quy boat & sea experiences from :brand: island loops, night squid fishing and reef dives.'],
         ],
-        'ferries_hub' => [
+        'trains_hub' => [
             'vi' => ['seo_body' => 'Vé tàu cao tốc và xe cửa ngõ ra Phú Quý qua :brand — lịch chạy rõ, đổi ngày linh hoạt, e-ticket.'],
 
 

@@ -2809,7 +2809,7 @@ $__phuquocSeed = array(
 /* ── company + catalogue dịch vụ (gom trong seed dự án — 1 file / 1 PROJECT_SEED) ── */
 $__servicesSeed = array(
     'service_clusters' => array(
-        array('code' => 'ferry', 'nav_label' => 'Tàu / Phà', 'label' => 'Vé tàu cao tốc & phà', 'icon' => 'ship', 'hub_key' => 'ferries_hub', 'sort' => 1),
+        array('code' => 'train', 'nav_label' => 'Tàu / Phà', 'label' => 'Vé tàu cao tốc & phà', 'icon' => 'ship', 'hub_key' => 'trains_hub', 'sort' => 1),
         array('code' => 'flight', 'nav_label' => 'Máy bay & đưa đón', 'label' => 'Vé máy bay & đưa đón sân bay', 'icon' => 'plane', 'hub_key' => 'flights_hub', 'sort' => 2),
         array('code' => 'stay', 'nav_label' => 'Lưu trú', 'label' => 'Khách sạn, resort & homestay', 'icon' => 'building', 'hub_key' => 'stays_hub', 'sort' => 3),
         array('code' => 'experience', 'nav_label' => 'Vui chơi', 'label' => 'Vé vui chơi & trải nghiệm', 'icon' => 'sparkles', 'hub_key' => 'experiences_hub', 'sort' => 4),
@@ -2818,11 +2818,11 @@ $__servicesSeed = array(
 
     'service_categories' => array(
         // FERRY — phân theo tuyến / điểm đến (thương hiệu chi tiết trong bài cẩm nang)
-        array('cluster' => 'ferry', 'slug' => 'tau-cao-toc-rach-gia-phu-quoc', 'name' => 'Tàu cao tốc Rạch Giá — Phú Quốc', 'sort' => 1, 'intro' => 'Vé tàu cao tốc tuyến Rạch Giá (An Giang) ↔ Phú Quốc — hành trình phổ biến từ đất liền; lịch theo thủy triều và thời tiết.'),
-        array('cluster' => 'ferry', 'slug' => 'tau-cao-toc-ha-tien-phu-quoc', 'name' => 'Tàu cao tốc Hà Tiên — Phú Quốc', 'sort' => 2, 'intro' => 'Vé tàu cao tốc tuyến Hà Tiên ↔ Phú Quốc — cửa ngõ gần biên giới, hành trình thường ngắn hơn Rạch Giá.'),
-        array('cluster' => 'ferry', 'slug' => 'pha-cao-toc-rach-gia-thanh-thoi', 'name' => 'Phà cao tốc Rạch Giá — Phú Quốc (Thạnh Thới)', 'sort' => 3, 'intro' => 'Phà cao tốc Thạnh Thới tuyến Rạch Giá ↔ Phú Quốc (Bãi Vòng) — chở khách, xe máy và ô tô.'),
-        array('cluster' => 'ferry', 'slug' => 'pha-ha-tien-phu-quoc', 'name' => 'Phà Hà Tiên — Phú Quốc', 'sort' => 4, 'intro' => 'Phà từ Hà Tiên ra Phú Quốc — nhiều chuyến hơn tuyến Rạch Giá, phù hợp mang xe hoặc xuất phát khu biên giới.'),
-        array('cluster' => 'ferry', 'slug' => 'xe-sai-gon-rach-gia', 'name' => 'Sài Gòn — Rạch Giá / Hà Tiên (nối tàu)', 'sort' => 5, 'intro' => 'Xe limousine / xe khách tới bến tàu hoặc bến phà trước giờ xuất bến ra Phú Quốc.'),
+        array('cluster' => 'train', 'slug' => 'tau-cao-toc-rach-gia-phu-quoc', 'name' => 'Tàu cao tốc Rạch Giá — Phú Quốc', 'sort' => 1, 'intro' => 'Vé tàu cao tốc tuyến Rạch Giá (An Giang) ↔ Phú Quốc — hành trình phổ biến từ đất liền; lịch theo thủy triều và thời tiết.'),
+        array('cluster' => 'train', 'slug' => 'tau-cao-toc-ha-tien-phu-quoc', 'name' => 'Tàu cao tốc Hà Tiên — Phú Quốc', 'sort' => 2, 'intro' => 'Vé tàu cao tốc tuyến Hà Tiên ↔ Phú Quốc — cửa ngõ gần biên giới, hành trình thường ngắn hơn Rạch Giá.'),
+        array('cluster' => 'train', 'slug' => 'pha-cao-toc-rach-gia-thanh-thoi', 'name' => 'Phà cao tốc Rạch Giá — Phú Quốc (Thạnh Thới)', 'sort' => 3, 'intro' => 'Phà cao tốc Thạnh Thới tuyến Rạch Giá ↔ Phú Quốc (Bãi Vòng) — chở khách, xe máy và ô tô.'),
+        array('cluster' => 'train', 'slug' => 'pha-ha-tien-phu-quoc', 'name' => 'Phà Hà Tiên — Phú Quốc', 'sort' => 4, 'intro' => 'Phà từ Hà Tiên ra Phú Quốc — nhiều chuyến hơn tuyến Rạch Giá, phù hợp mang xe hoặc xuất phát khu biên giới.'),
+        array('cluster' => 'train', 'slug' => 'xe-sai-gon-rach-gia', 'name' => 'Sài Gòn — Rạch Giá / Hà Tiên (nối tàu)', 'sort' => 5, 'intro' => 'Xe limousine / xe khách tới bến tàu hoặc bến phà trước giờ xuất bến ra Phú Quốc.'),
         // FLIGHT
         array('cluster' => 'flight', 'slug' => 'noi-dia-toi-pqc', 'name' => 'Vé nội địa tới Phú Quốc (Phú Quốc)', 'sort' => 1, 'intro' => 'Bay thẳng Sài Gòn/Hà Nội và các tỉnh thành tới sân bay quốc tế Phú Quốc.'),
         array('cluster' => 'flight', 'slug' => 'quoc-te-toi-pqc', 'name' => 'Vé quốc tế tới Phú Quốc (Phú Quốc)', 'sort' => 2, 'intro' => 'Chuyến bay quốc tế tới PQC (khi có lịch) hoặc nối chuyến qua Sài Gòn/Hà Nội.'),
@@ -2858,7 +2858,7 @@ $__servicesSeed = array(
     'services' => array(
         // ── FERRY (theo tuyến / điểm đến) ─────────────────────────────────────
         array(
-            'code' => 'ferry-tau-rach-gia-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'tau-cao-toc-rach-gia-phu-quoc',
+            'code' => 'ferry-tau-rach-gia-roundtrip', 'cluster' => 'train', 'category_slug' => 'tau-cao-toc-rach-gia-phu-quoc',
             'title' => 'Vé khứ hồi tàu cao tốc Rạch Giá ↔ Phú Quốc', 'slug' => 've-khu-hoi-tau-cao-toc-rach-gia-phu-quoc',
             'price_from' => 640000, 'currency' => 'VND', 'rating' => 4.7, 'review_count' => 198,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Rạch Giá ↔ Phú Quốc',
@@ -2869,7 +2869,7 @@ $__servicesSeed = array(
             'attrs' => array('from' => 'Rạch Giá', 'to' => 'Phú Quốc', 'duration_hours' => 2.5, 'operator' => 'Theo chuyến đã chọn', 'vehicle_type' => 'tàu cao tốc'),
         ),
         array(
-            'code' => 'ferry-tau-ha-tien-roundtrip', 'cluster' => 'ferry', 'category_slug' => 'tau-cao-toc-ha-tien-phu-quoc',
+            'code' => 'ferry-tau-ha-tien-roundtrip', 'cluster' => 'train', 'category_slug' => 'tau-cao-toc-ha-tien-phu-quoc',
             'title' => 'Vé khứ hồi tàu cao tốc Hà Tiên ↔ Phú Quốc', 'slug' => 've-khu-hoi-tau-cao-toc-ha-tien-phu-quoc',
             'price_from' => 440000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 142,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Hà Tiên ↔ Phú Quốc',
@@ -2880,7 +2880,7 @@ $__servicesSeed = array(
             'attrs' => array('from' => 'Hà Tiên', 'to' => 'Phú Quốc', 'duration_hours' => 1.5, 'operator' => 'Theo chuyến đã chọn', 'vehicle_type' => 'tàu cao tốc'),
         ),
         array(
-            'code' => 'ferry-pha-rach-gia-thanh-thoi', 'cluster' => 'ferry', 'category_slug' => 'pha-cao-toc-rach-gia-thanh-thoi',
+            'code' => 'ferry-pha-rach-gia-thanh-thoi', 'cluster' => 'train', 'category_slug' => 'pha-cao-toc-rach-gia-thanh-thoi',
             'title' => 'Phà cao tốc Rạch Giá — Phú Quốc (Thạnh Thới)', 'slug' => 'pha-cao-toc-rach-gia-phu-quoc-thanh-thoi',
             'price_from' => 290000, 'currency' => 'VND', 'rating' => 4.5, 'review_count' => 268,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Mang được xe', 'location_label' => 'Bến phà Rạch Giá → Bãi Vòng',
@@ -2896,7 +2896,7 @@ $__servicesSeed = array(
             ),
         ),
         array(
-            'code' => 'ferry-pha-ha-tien', 'cluster' => 'ferry', 'category_slug' => 'pha-ha-tien-phu-quoc',
+            'code' => 'ferry-pha-ha-tien', 'cluster' => 'train', 'category_slug' => 'pha-ha-tien-phu-quoc',
             'title' => 'Phà Hà Tiên — Phú Quốc', 'slug' => 'pha-ha-tien-phu-quoc',
             'price_from' => 185000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 340,
             'is_featured' => true, 'is_hot_deal' => false, 'location_label' => 'Bến phà Hà Tiên → Phú Quốc',
@@ -2912,7 +2912,7 @@ $__servicesSeed = array(
             ),
         ),
         array(
-            'code' => 'bus-sg-rach-gia-ferry-connect', 'cluster' => 'ferry', 'category_slug' => 'xe-sai-gon-rach-gia',
+            'code' => 'bus-sg-rach-gia-ferry-connect', 'cluster' => 'train', 'category_slug' => 'xe-sai-gon-rach-gia',
             'title' => 'Limousine Sài Gòn → bến tàu / phà Rạch Giá (nối Phú Quốc)', 'slug' => 'limousine-sai-gon-ben-tau-rach-gia',
             'price_from' => 280000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 245,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Nối tàu', 'location_label' => 'TP.HCM → Bến Rạch Giá',
@@ -2923,7 +2923,7 @@ $__servicesSeed = array(
             'attrs' => array('from' => 'TP.HCM', 'to' => 'Rạch Giá', 'duration_hours' => 5, 'operator' => 'Đối tác xe Đảo Phú Quốc', 'vehicle_type' => 'limousine / xe giường'),
         ),
         array(
-            'code' => 'bus-sg-ha-tien-ferry-connect', 'cluster' => 'ferry', 'category_slug' => 'xe-sai-gon-rach-gia',
+            'code' => 'bus-sg-ha-tien-ferry-connect', 'cluster' => 'train', 'category_slug' => 'xe-sai-gon-rach-gia',
             'title' => 'Limousine Sài Gòn → bến tàu / phà Hà Tiên (nối Phú Quốc)', 'slug' => 'limousine-sai-gon-ben-tau-ha-tien',
             'price_from' => 300000, 'currency' => 'VND', 'rating' => 4.6, 'review_count' => 178,
             'is_featured' => true, 'is_hot_deal' => true, 'discount_badge' => 'Nối tàu', 'location_label' => 'TP.HCM → Bến Hà Tiên',
@@ -3531,7 +3531,7 @@ return array_merge(
                 'seo_body' => ':brand boat & sea experiences include 4-island trips, night squid fishing, sunsets and south-island snorkels — pick what fits your schedule.',
             ),
         ),
-        'ferries_hub' => array(
+        'trains_hub' => array(
             'vi' => array(
                 'seo_body' => 'Đặt vé tàu cao tốc, phà và xe nối cửa ngõ ra Phú Quốc qua :brand — lịch chạy rõ ràng, đổi ngày linh hoạt và hỗ trợ e-ticket.',
             ),

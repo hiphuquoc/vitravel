@@ -1,24 +1,16 @@
 <?php
 
 /**
- * Catalogue 5 cụm dịch vụ mở rộng (ngoài tour / cruise).
+ * 5 cụm dịch vụ cố định cho mọi dự án (ngoài tour / cruise).
  * Hub SEO keys khớp config/seo.php → hubs.
  */
 return [
     'clusters' => [
         'train' => [
             'hub_key' => 'trains_hub',
-            'label' => 'Vé tàu hỏa',
-            'nav_label' => 'Tàu',
+            'label' => 'Vé tàu / xe',
+            'nav_label' => 'Di chuyển',
             'icon' => 'train',
-            'unit_label' => 'vé tàu',
-            'sort' => 1,
-        ],
-        'ferry' => [
-            'hub_key' => 'ferries_hub',
-            'label' => 'Vé tàu cao tốc & xe khách',
-            'nav_label' => 'Tàu / Xe',
-            'icon' => 'ship',
             'unit_label' => 'vé tàu / xe',
             'sort' => 1,
         ],
@@ -58,10 +50,14 @@ return [
 
     'hub_to_cluster' => [
         'trains_hub' => 'train',
-        'ferries_hub' => 'ferry',
         'flights_hub' => 'flight',
         'stays_hub' => 'stay',
         'experiences_hub' => 'experience',
         'extras_hub' => 'other',
     ],
+
+    // Mã cũ đã gộp vào cụm di chuyển.
+    'legacy_clusters' => ['ferry' => 'train'],
+    'legacy_hubs' => ['ferries_hub' => 'trains_hub'],
+    'legacy_hub_slugs' => ['tau-xe-ra-dao' => 'trains_hub'],
 ];

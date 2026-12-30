@@ -42,10 +42,7 @@ class CruiseController extends Controller
                 'styles' => $styles,
                 'faqs' => $this->data->listingFaqs(),
                 'faqTitle' => 'Câu hỏi thường gặp về du thuyền',
-                'schemaItems' => collect($cruises)->map(fn ($c) => [
-                    'name' => $c['title'],
-                    'url' => locale_route('cruises.show', ['type' => $c['typeSlug'], 'slug' => $c['slug']]),
-                ])->all(),
+                'schemaItems' => $this->schemaItems($cruises),
                 'schemaName' => seo_page_title('Du thuyền'),
             ], ListingSeed::fromItems($cruises, 'cruise', 5)));
 
@@ -62,7 +59,7 @@ class CruiseController extends Controller
             $durations = $this->data->durationBuckets();
             $cruises = array_values(array_filter(
                 $this->data->cruises(),
-                fn ($c) => $c['typeSlug'] === $type
+                fn ($c) => ($c['typeSlug'] ?? '') === $type
             ));
             $name = (string) ($typeData['title'] ?? $typeData['name'] ?? '');
 
@@ -71,8 +68,8 @@ class CruiseController extends Controller
                 'title' => $name,
                 'subtitle' => $typeData['subtitle'] ?? '',
                 'seoBody' => $typeData['seoBody'] ?? ($typeData['intro'] ?? ''),
-                'seoTitle' => $typeData['seoTitle'] ?: seo_page_title($name.' — Danh sách du thuyền'),
-                'seoDescription' => $typeData['seoDescription'] ?: apply_site_brand('Tuyển chọn '.strtolower($name).' tốt nhất. Đặt cabin qua chuyên gia bản địa :brand.'),
+                'seoTitle' => ($typeData['seoTitle'] ?? '') ?: seo_page_title($name.' — Danh sách du thuyền'),
+                'seoDescription' => ($typeData['seoDescription'] ?? '') ?: apply_site_brand('Tuyển chọn '.mb_strtolower($name).' tốt nhất. Đặt cabin qua chuyên gia bản địa :brand.'),
                 'banner' => $typeData['banner'] ?? ($typeData['imageHero'] ?? null),
                 'bannerSrcset' => $typeData['bannerSrcset'] ?? ($typeData['imageSrcset'] ?? null),
                 'breadcrumbs' => [
@@ -91,10 +88,7 @@ class CruiseController extends Controller
                 'styles' => $styles,
                 'faqs' => $this->data->listingFaqs(),
                 'faqTitle' => 'Câu hỏi thường gặp về '.strtolower($name),
-                'schemaItems' => collect($cruises)->map(fn ($c) => [
-                    'name' => $c['title'],
-                    'url' => locale_route('cruises.show', ['type' => $c['typeSlug'], 'slug' => $c['slug']]),
-                ])->all(),
+                'schemaItems' => $this->schemaItems($cruises),
                 'schemaName' => seo_page_title($name),
                 'ratingMeta' => 'Đánh giá từ khách hàng đã chọn '.$name,
             ], ListingSeed::fromItems($cruises, 'cruise', 5)));
@@ -107,13 +101,23 @@ class CruiseController extends Controller
     {
         return $this->cachedHtmlResponse(function () use ($type, $slug) {
             $cruise = $this->data->cruise($slug);
-            if (! $cruise || $cruise['typeSlug'] !== $type) {
+            if (! $cruise || (! page_seo()->entry() && ($cruise['typeSlug'] ?? '') !== $type)) {
                 abort(404);
             }
+            page_seo()->image($cruise['imageDetail'] ?? $cruise['image'] ?? null);
 
             return view('pages.cruises.show', [
                 'cruise' => $cruise,
             ])->render();
         });
+    }
+
+    /** @return list<array{name: string, url: string}> */
+    protected function schemaItems(array $cruises): array
+    {
+        return array_map(fn (array $c) => [
+            'name' => (string) ($c['title'] ?? ''),
+            'url' => seo_link($c, 'cruises.show', ['type' => $c['typeSlug'] ?? '', 'slug' => $c['slug'] ?? '']),
+        ], array_slice(array_values($cruises), 0, 30));
     }
 }

@@ -56,11 +56,15 @@ class HeroPill extends Model
                 : $this->tourCategory()->with(['country.translations', 'translations'])->first();
 
             if ($category) {
+                $seo = $category->seoEntry?->translation($locale);
+                if (\App\Services\PageSeo::isLiveTranslation($seo)) {
+                    return url(seo_url((string) $seo->slug_full, $locale));
+                }
                 $countrySlug = $category->country?->translation($locale)?->slug;
                 $categorySlug = $category->translation($locale)?->slug;
 
-                if ($countrySlug && $categorySlug) {
-                    return locale_route('tours.category', ['country' => $countrySlug, 'slug' => $categorySlug]);
+                if ($categorySlug) {
+                    return locale_route('tours.category', array_filter(['country' => $countrySlug, 'slug' => $categorySlug]));
                 }
             }
         }
@@ -70,6 +74,10 @@ class HeroPill extends Model
                 ? $this->country
                 : $this->country()->with('translations')->first();
 
+            $seo = $country?->seoEntry?->translation($locale);
+            if (\App\Services\PageSeo::isLiveTranslation($seo)) {
+                return url(seo_url((string) $seo->slug_full, $locale));
+            }
             $countrySlug = $country?->translation($locale)?->slug;
 
             if ($countrySlug) {
@@ -77,8 +85,13 @@ class HeroPill extends Model
             }
         }
 
-        if ($this->target_url) {
-            return locale_route('tours.index', $this->target_url);
+        $target = trim((string) $this->target_url);
+        if ($target !== '') {
+            if (preg_match('#^https?://#i', $target) || str_starts_with($target, '/')) {
+                return internal_links()->resolve($target, true) ?? '';
+            }
+
+            return internal_links()->fromRoute('tours.index', ['country' => $target]) ?? '';
         }
 
         return '#';

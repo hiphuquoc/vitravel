@@ -10,7 +10,8 @@ class CurrencyController extends Controller
     public function switch(Request $request)
     {
         $manager = app(CurrencyManager::class);
-        $to = strtoupper((string) ($request->input('to') ?: $request->query('to')));
+        $to = $request->input('to') ?: $request->query('to');
+        $to = is_string($to) ? strtoupper($to) : '';
         if ($to === '' || ! $manager->isSupported($to)) {
             $to = $manager->current();
         }
@@ -35,8 +36,9 @@ class CurrencyController extends Controller
             $sameSite
         );
 
+        $raw = $request->input('redirect') ?: $request->query('redirect');
         $redirect = $this->sanitizeRedirect(
-            $request->input('redirect') ?: $request->query('redirect') ?: ($request->headers->get('referer') ?: '/')
+            is_string($raw) && $raw !== '' ? $raw : ($request->headers->get('referer') ?: '/')
         );
 
         return redirect($redirect)->withCookie($cookie);
@@ -55,10 +57,12 @@ class CurrencyController extends Controller
             $raw = $path.$query;
         }
 
-        if (! str_starts_with($raw, '/')) {
-            $raw = '/'.ltrim($raw, '/');
+        // Chặn open redirect dạng //host hoặc /\host.
+        $raw = str_replace('\\', '/', $raw);
+        if (str_starts_with($raw, '//')) {
+            return '/';
         }
-
+        $raw = '/'.ltrim($raw, '/');
         $raw = preg_replace('/([?&])currency=[^&]*(&|$)/', '$1', $raw) ?? $raw;
         $raw = rtrim($raw, '?&');
 

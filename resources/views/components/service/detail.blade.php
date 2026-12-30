@@ -205,26 +205,15 @@
                     'fallbackPrice' => 'Liên hệ báo giá vé',
                 ],
                 'train' => [
-                    'aria' => 'Đặt vé tàu hỏa',
-                    'primaryLabel' => $hasPriceTable ? 'Xem giá vé tàu' : 'Đặt vé tàu',
+                    'aria' => 'Đặt vé di chuyển',
+                    'primaryLabel' => $hasPriceTable ? 'Xem giá vé' : 'Đặt vé ngay',
                     'primaryShort' => 'Đặt vé',
                     'primaryHref' => $hasPriceTable ? '#bang-gia' : locale_route('contact'),
-                    'primaryIcon' => 'train',
+                    'primaryIcon' => view_data()->serviceCluster('train')['icon'] ?? 'train',
                     'secondaryLabel' => 'Hỏi lịch trình',
                     'secondaryHref' => locale_route('contact'),
-                    'priceHint' => 'Vé điện tử gửi ngay qua SMS/Email',
+                    'priceHint' => 'Đảm bảo có vé · Gửi vé qua SMS/Email',
                     'fallbackPrice' => 'Liên hệ kiểm tra vé',
-                ],
-                'ferry' => [
-                    'aria' => 'Đặt vé tàu cao tốc',
-                    'primaryLabel' => $hasPriceTable ? 'Xem giá vé tàu' : 'Đặt vé tàu cao tốc',
-                    'primaryShort' => 'Đặt vé',
-                    'primaryHref' => $hasPriceTable ? '#bang-gia' : locale_route('contact'),
-                    'primaryIcon' => 'ship',
-                    'secondaryLabel' => 'Hỏi lịch tàu',
-                    'secondaryHref' => locale_route('contact'),
-                    'priceHint' => 'Đảm bảo có vé · Không xếp hàng',
-                    'fallbackPrice' => 'Liên hệ đặt vé tàu',
                 ],
                 default => [
                     'aria' => 'Đặt dịch vụ',
@@ -272,7 +261,7 @@
         <div class="grid site-gap sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($related as $item)
                 @php
-                    $relatedHref = locale_route('services.show', [
+                    $relatedHref = seo_link($item, 'services.show', [
                         'cluster' => $item['cluster'] ?? $service['cluster'],
                         'category' => $item['categorySlug'],
                         'slug' => $item['slug'],

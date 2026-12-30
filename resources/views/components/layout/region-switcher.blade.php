@@ -162,6 +162,9 @@
             </div>
         @endif
 
+        @if ($isMobile)
+        <div class="regionSwitcher_grid{{ $__hasCurrency ? '' : ' regionSwitcher_grid--langOnly' }}" data-region-clone></div>
+        @else
         <div class="regionSwitcher_grid{{ $__hasCurrency ? '' : ' regionSwitcher_grid--langOnly' }}">
             <section class="regionSwitcher_col regionSwitcher_col--lang" aria-label="{{ $__ui['language'] }}">
                 <header class="regionSwitcher_col_header">
@@ -197,6 +200,7 @@
                                     <img class="regionSwitcher_item_flag regionSwitcher_item_flag--img"
                                          src="{{ str_starts_with((string) $__lang->flag, 'http') ? $__lang->flag : asset(ltrim($__lang->flag, '/')) }}"
                                          width="24" height="24"
+                                         loading="lazy"
                                          decoding="async"
                                          alt="{{ $__lang->name_native }}" />
                                 @endif
@@ -259,6 +263,7 @@
             </section>
             @endif
         </div>
+        @endif
 
         <footer class="regionSwitcher_footer">
             <button type="button" class="regionSwitcher_btn regionSwitcher_btn--ghost" data-region-cancel>
@@ -276,7 +281,7 @@
             <div class="regionSwitcher_loading_text">{{ $__ui['applying'] }}</div>
         </div>
 
-        @if ($__hasCurrency)
+        @if ($__hasCurrency && ! $isMobile)
         <noscript>
             <form method="post" action="{{ $__switchEndpoint }}" class="regionSwitcher_noscript">
                 @csrf
@@ -466,6 +471,14 @@
     }
 
     function init() {
+        var source = document.querySelector('[data-region-switcher][data-variant="desktop"] .regionSwitcher_grid');
+        document.querySelectorAll('[data-region-clone]').forEach(function (target) {
+            if (source && !target.childElementCount) {
+                Array.prototype.forEach.call(source.children, function (child) {
+                    target.appendChild(child.cloneNode(true));
+                });
+            }
+        });
         document.querySelectorAll('[data-region-switcher]').forEach(bindOne);
     }
 

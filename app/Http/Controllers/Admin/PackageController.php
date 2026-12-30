@@ -430,9 +430,9 @@ class PackageController extends Controller
             }
 
             $faq = ! empty($row['id'])
-                ? Faq::query()->find($row['id'])
+                ? $package->faqs()->whereKey($row['id'])->first()
                 : new Faq([
-                    'faqable_type' => Package::class,
+                    'faqable_type' => $package->getMorphClass(),
                     'faqable_id' => $package->id,
                 ]);
 
@@ -441,7 +441,8 @@ class PackageController extends Controller
             }
 
             $faq->fill([
-                'faqable_type' => Package::class,
+                'project_id' => $package->project_id,
+                'faqable_type' => $package->getMorphClass(),
                 'faqable_id' => $package->id,
                 'sort' => $sort,
                 'is_active' => true,

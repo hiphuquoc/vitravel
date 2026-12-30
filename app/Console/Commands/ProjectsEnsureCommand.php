@@ -59,6 +59,10 @@ class ProjectsEnsureCommand extends Command
             }
         } else {
             $domains = $this->resolveDomains($meta);
+            if ($this->optionDomains() === [] && app()->environment('production')) {
+                $ranked = ProjectHostResolver::rankHostsForCanonical($domains);
+                $domains = array_values(array_unique(array_merge($ranked, $domains)));
+            }
             $primaryDomain = $domains[0] ?? null;
         }
 
@@ -85,7 +89,7 @@ class ProjectsEnsureCommand extends Command
                     ['domain' => $domain],
                     [
                         'project_id' => $project->id,
-                        'is_primary' => $i === 0 || $domain === $primaryDomain,
+                        'is_primary' => $domain === $primaryDomain,
                     ]
                 );
                 $this->info("Domain: {$domain}");

@@ -28,21 +28,20 @@ Ignore unused JS/CSS `chrome-extension://`.
 | Vùng | Chiến lược |
 |------|------------|
 | Hero + USP + company intro | **SSR** — LCP hero = `<img>` slide 0 + preload |
-| Tour / cruise / train featured | **Skeleton carousel + AJAX** khi gần viewport (`deferUntilVisible`) |
-| Support curated | **AJAX** `/api/listings/featured-support` (không hydrate SSR nặng) |
+| Tour / cruise / transport featured | **SSR** card compact (`partials/home-featured` với `items`) |
+| Support curated | **SSR** card compact; khối rỗng được ẩn |
 | Destinations / videos / team / reviews | **SSR** dưới fold + `cv-auto` / lazy img |
 
-Chrome HTML không chờ 3–4 XHR featured. Featured API dùng `mapPackageCard` / `mapService(..., false)`.
+Featured được render sẵn để bot đọc được liên kết nội bộ và trình duyệt không phải gọi thêm XHR. Dữ liệu dùng `mapPackageCard` / `mapService(..., false)` và chỉ nạp ảnh cover. `partials/home-featured` vẫn hỗ trợ chế độ AJAX khi không truyền `items`.
 
 ## Đã xử lý trong code
 
 | Vấn đề | Thay đổi |
 |--------|----------|
-| `HomeController` gọi `featuredTours/Cruises` không dùng | Đã bỏ — giảm TTFB cache miss |
-| 3 XHR featured fire ngay Alpine boot | `deferUntilVisible` + IO `rootMargin ~280px` |
-| Skeleton 3-grid vs HTML carousel 12 card | Skeleton `layout=carousel` + `kind` đúng |
-| Skeleton thiếu route start/end | Compact skeleton khớp `tour-card-route` |
-| Support SSR `mapService` đầy đủ | Check tồn tại + AJAX card-light |
+| Featured chỉ có sau khi chạy JS | SSR card compact, ẩn khối rỗng |
+| Header và trang chủ nạp featured tours hai lần | `featuredTours()` memo trong request |
+| Nhiều H1 trong hero slider | Chỉ slide có tiêu đề đầu tiên là H1 |
+| Link CTA / pill trỏ URL seed cũ | `InternalLinkResolver` chuẩn hoá về URL đang sống |
 | `homeSection()` N query | `homeSections()` memo 1 lần |
 | LCP hero CSS background | Slide 0 → `<picture>/<img fetchpriority=high>` |
 | Featured API map nặng | `mapPackageCard` / `mapService(false)` |
@@ -50,8 +49,7 @@ Chrome HTML không chờ 3–4 XHR featured. Featured API dùng `mapPackageCard`
 ## Phân luồng chờ (UX)
 
 1. **Paint ngay:** header + hero img + USP  
-2. **Dưới fold gần viewport:** từng khối featured tự fetch (không block first paint)  
-3. **Skeleton:** snap-carousel peeks gần layout thật → ít CLS khi HTML tới  
+2. **Dưới fold:** các khối featured đã có sẵn trong HTML, ảnh lazy-load  
 
 ## Không xử lý hết bằng code
 
@@ -60,12 +58,12 @@ Chrome HTML không chờ 3–4 XHR featured. Featured API dùng `mapPackageCard`
 | TTFB HTML home | HTML cache hit + CDN — [04-shared-infrastructure.md](./04-shared-infrastructure.md) |
 | Hero / dest ảnh GCS lớn | Variant đúng kích thước; TTL bucket |
 | Font `/build` TTL 0 | Nginx immutable |
-| Videos / testimonials SSR vẫn nặng | Có thể tách AJAX tương tự featured nếu TTFB còn cao |
+| Videos / testimonials SSR vẫn nặng | Giữ SSR để bot đọc nội dung; giảm chi phí bằng HTML cache |
 | Unused JS/CSS extension | Đo lại tắt extension |
 
 ## Đo lại
 
 1. `npm run build` (Node 20+)  
-2. Clear HTML page cache  
+2. `php artisan html-cache:clear`  
 3. Lighthouse profile sạch → cập nhật `optimize/home_desktop.json`  
-4. Kiểm tra Network: featured-* chỉ khi scroll gần section  
+4. Kiểm tra Network: trang chủ không gọi `/api/listings/featured-*`  

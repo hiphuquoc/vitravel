@@ -112,6 +112,7 @@ final class ArticleContentHandler implements ContentHandler
                 if ($slugSource === '') {
                     $slugSource = $title;
                 }
+                $slugSource = $this->cleanSlug($article, $slugSource, (int) $languageId, $parentId);
                 $seo = (array) ($content['seo'] ?? []);
 
                 $this->seo->syncSeo($article, $locale, [
@@ -316,8 +317,11 @@ final class ArticleContentHandler implements ContentHandler
             ltrim($slugFull, '/'),
         ]));
 
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $owner = $host !== '' ? \App\Support\ProjectHostResolver::findByHost($host) : null;
         $trans = SeoEntryTranslation::withoutGlobalScope('project')
             ->whereIn('slug_full', $slugVariants)
+            ->when($owner, fn ($q) => $q->where('project_id', $owner->id))
             ->first();
         if (! $trans) {
             return ['found' => false];
@@ -434,17 +438,53 @@ final class ArticleContentHandler implements ContentHandler
     private function findArticle(string $remoteId, string $contentId): ?Article
     {
         $q = Article::withoutGlobalScope('project');
-        if ($remoteId !== '') {
-            $found = (clone $q)->find($remoteId);
+        if ($contentId !== '' && Schema::hasColumn('articles', 'baseos_content_id')) {
+            $found = (clone $q)->where('baseos_content_id', $contentId)->first();
             if ($found) {
                 return $found;
             }
         }
-        if ($contentId !== '' && Schema::hasColumn('articles', 'baseos_content_id')) {
-            return (clone $q)->where('baseos_content_id', $contentId)->first();
+        if ($remoteId !== '') {
+            return (clone $q)->where('project_id', ProjectContext::id())->find($remoteId);
         }
 
         return null;
+    }
+
+    /** Bỏ hậu tố timestamp của slug nguồn; giữ slug đã có khi cập nhật. */
+    private function cleanSlug(Article $article, string $source, int $languageId, ?int $parentId): string
+    {
+        $slug = Str::slug($source);
+        $entryId = $article->seoEntry()->withoutGlobalScope('project')->value('id');
+        if ($entryId) {
+            $existing = (string) SeoEntryTranslation::withoutGlobalScope('project')
+                ->where('seo_entry_id', $entryId)->where('language_id', $languageId)->value('slug');
+            $bare = (string) preg_replace('/-\d{9,}$/', '', $slug);
+            if ($existing !== '' && ($existing === $slug || preg_replace('/-\d{9,}$/', '', $existing) === $bare)) {
+                return $existing;
+            }
+        }
+        $bare = (string) preg_replace('/-\d{9,}$/', '', $slug);
+        if ($bare === '' || $bare === $slug) {
+            return $slug;
+        }
+        $prefix = $parentId ? (string) SeoEntryTranslation::withoutGlobalScope('project')
+            ->where('seo_entry_id', $parentId)->where('language_id', $languageId)->value('slug_full') : '';
+        $candidate = $bare;
+        for ($i = 2; $i < 50; $i++) {
+            $taken = SeoEntryTranslation::withoutGlobalScope('project')
+                ->where('project_id', $article->project_id)
+                ->where('language_id', $languageId)
+                ->where('slug_full', rtrim($prefix, '/').'/'.$candidate)
+                ->when($entryId, fn ($q) => $q->where('seo_entry_id', '!=', $entryId))
+                ->exists();
+            if (! $taken) {
+                return $candidate;
+            }
+            $candidate = $bare.'-'.$i;
+        }
+
+        return $slug;
     }
 
     private function resolveSeoParentId(Article $article, string $locale): ?int

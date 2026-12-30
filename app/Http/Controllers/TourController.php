@@ -15,6 +15,18 @@ class TourController extends Controller
 
     public function hub()
     {
+        // Form tìm tour nhanh ở hero trang chủ.
+        $destination = request()->query('destination');
+        if (is_string($destination) && $destination !== '' && ($country = $this->data->country($destination))) {
+            $duration = request()->query('duration');
+            $target = seo_link($country, 'tours.index', $country['slug']);
+            if (is_string($duration) && array_key_exists($duration, $this->data->durationBuckets())) {
+                $target .= '?'.http_build_query(['duration' => [$duration]]);
+            }
+
+            return redirect($target);
+        }
+
         return $this->cachedHtmlResponse(function () {
             $hub = $this->data->toursHub();
             $tours = $this->data->tours();
@@ -41,10 +53,7 @@ class TourController extends Controller
                 'styles' => $styles,
                 'faqs' => $this->data->listingFaqs(),
                 'faqTitle' => 'Câu hỏi thường gặp về tour trọn gói',
-                'schemaItems' => collect($tours)->map(fn ($t) => [
-                    'name' => $t['title'],
-                    'url' => locale_route('tours.show', ['country' => $t['countrySlug'], 'slug' => $t['slug']]),
-                ])->all(),
+                'schemaItems' => $this->schemaItems($tours),
                 'schemaName' => seo_page_title('Tour trọn gói'),
                 'ratingMeta' => 'Đánh giá từ khách hàng đã đi tour với '.site_brand(),
             ], ListingSeed::fromItems($tours, 'tour', 5)));
@@ -69,8 +78,8 @@ class TourController extends Controller
                 'title' => $listingTitle,
                 'subtitle' => $countryData['subtitle'] ?? ($countryData['tagline'] ?? ''),
                 'seoBody' => $countryData['seoBody'] ?? ($countryData['longForm'] ?? ''),
-                'seoTitle' => seo_page_title($listingTitle.' trọn gói'),
-                'seoDescription' => 'Danh sách '.$listingTitle.' trọn gói: '.($countryData['tagline'] ?? '').'. Nhận báo giá miễn phí trong 24 giờ.',
+                'seoTitle' => ($countryData['seoTitle'] ?? '') ?: seo_page_title($listingTitle.' trọn gói'),
+                'seoDescription' => ($countryData['seoDescription'] ?? '') ?: 'Danh sách '.$listingTitle.' trọn gói. Nhận báo giá miễn phí trong 24 giờ.',
                 'banner' => $countryData['listingBanner'] ?? null,
                 'bannerSrcset' => $countryData['listingBannerSrcset'] ?? null,
                 'breadcrumbs' => [
@@ -88,10 +97,7 @@ class TourController extends Controller
                 'styles' => $styles,
                 'faqs' => $this->data->listingFaqs(),
                 'faqTitle' => 'Câu hỏi thường gặp về '.$listingTitle,
-                'schemaItems' => collect($tours)->map(fn ($t) => [
-                    'name' => $t['title'],
-                    'url' => locale_route('tours.show', ['country' => $t['countrySlug'], 'slug' => $t['slug']]),
-                ])->all(),
+                'schemaItems' => $this->schemaItems($tours),
                 'schemaName' => seo_page_title($listingTitle),
                 'ratingMeta' => 'Đánh giá từ khách hàng đã đi '.$listingTitle,
             ], ListingSeed::fromItems($tours, 'tour', 5)));
@@ -118,18 +124,18 @@ class TourController extends Controller
                 'title' => $title,
                 'subtitle' => $category['subtitle'] ?? '',
                 'seoBody' => $category['seoBody'] ?? '',
-                'seoTitle' => $category['seoTitle'] ?: seo_page_title($title),
-                'seoDescription' => $category['seoDescription'] ?? '',
+                'seoTitle' => ($category['seoTitle'] ?? '') ?: seo_page_title($title),
+                'seoDescription' => ($category['seoDescription'] ?? '') ?: 'Danh sách '.$title.' — nhận báo giá miễn phí trong 24 giờ.',
                 'banner' => $category['banner'] ?? null,
                 'bannerSrcset' => $category['bannerSrcset'] ?? null,
-                'breadcrumbs' => [
+                'breadcrumbs' => array_values(array_filter([
                     ['label' => 'Tour', 'url' => locale_route('tours.hub')],
-                    [
+                    filled($category['countrySlug'] ?? null) && ($countryUrl = live_listing_url(locale_route('tours.index', ['country' => $category['countrySlug']]))) ? [
                         'label' => tour_listing_label((string) ($category['countryName'] ?? '')),
-                        'url' => locale_route('tours.index', ['country' => $category['countrySlug'] ?? $country]),
-                    ],
+                        'url' => $countryUrl,
+                    ] : null,
                     ['label' => $title],
-                ],
+                ])),
                 'unitLabel' => 'tour',
                 'endpoint' => route('api.listings.tours'),
                 'filterDefaults' => [
@@ -140,12 +146,9 @@ class TourController extends Controller
                 'countries' => $countries,
                 'durations' => $durations,
                 'styles' => $styles,
-                'faqs' => $category['faqs'] !== [] ? $category['faqs'] : $this->data->listingFaqs(),
+                'faqs' => ($category['faqs'] ?? []) ?: $this->data->listingFaqs(),
                 'faqTitle' => 'Câu hỏi thường gặp về '.$title,
-                'schemaItems' => collect($tours)->map(fn ($t) => [
-                    'name' => $t['title'],
-                    'url' => locale_route('tours.show', ['country' => $t['countrySlug'], 'slug' => $t['slug']]),
-                ])->all(),
+                'schemaItems' => $this->schemaItems($tours),
                 'schemaName' => seo_page_title($title),
                 'ratingMeta' => 'Đánh giá từ khách hàng đã chọn '.$title,
             ], ListingSeed::fromItems($tours, 'tour', 5)));
@@ -158,13 +161,23 @@ class TourController extends Controller
     {
         return $this->cachedHtmlResponse(function () use ($country, $slug) {
             $tour = $this->data->tour($slug);
-            if (! $tour || $tour['countrySlug'] !== $country) {
+            if (! $tour || (! page_seo()->entry() && ($tour['countrySlug'] ?? '') !== $country)) {
                 abort(404);
             }
+            page_seo()->image($tour['imageDetail'] ?? $tour['image'] ?? null);
 
             return view('pages.tours.show', [
                 'tour' => $tour,
             ])->render();
         });
+    }
+
+    /** @return list<array{name: string, url: string}> */
+    protected function schemaItems(array $tours): array
+    {
+        return array_map(fn (array $t) => [
+            'name' => (string) ($t['title'] ?? ''),
+            'url' => seo_link($t, 'tours.show', ['country' => $t['countrySlug'] ?? '', 'slug' => $t['slug'] ?? '']),
+        ], array_slice(array_values($tours), 0, 30));
     }
 }

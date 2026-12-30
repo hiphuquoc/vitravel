@@ -13,7 +13,7 @@ class HomeController extends Controller
 
     public function index()
     {
-        // Featured grids tải AJAX lazy (không SSR mapPackage nặng)
+        // Featured grids được SSR bằng card rút gọn để bot đọc được link nội bộ.
         return $this->cachedHtmlResponse(fn () => view('pages.home', [
             'countries' => $this->data->homeCountries(),
             'pills' => $this->data->heroPills(),

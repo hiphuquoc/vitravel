@@ -7,7 +7,6 @@ namespace App\Support;
 use App\Models\Project;
 use App\Models\ProjectDomain;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Resolve project theo Host (domain) — không dùng cookie / ?project=.
@@ -17,7 +16,7 @@ final class ProjectHostResolver
 {
     public static function resolve(?string $host = null): ?Project
     {
-        if (! Schema::hasTable('projects')) {
+        if (! SchemaMemo::hasTable('projects')) {
             return null;
         }
 
@@ -214,7 +213,7 @@ final class ProjectHostResolver
             (array) ($config['retired_domains'] ?? []),
         )));
 
-        if ($retired !== [] && Schema::hasTable('project_domains')) {
+        if ($retired !== [] && SchemaMemo::hasTable('project_domains')) {
             $taken = ProjectDomain::query()
                 ->whereIn('domain', $retired)
                 ->where('project_id', '!=', $project->id)
@@ -349,7 +348,7 @@ final class ProjectHostResolver
             $hosts[] = self::normalizeHost((string) $project->primary_domain);
         }
 
-        if (Schema::hasTable('project_domains')) {
+        if (SchemaMemo::hasTable('project_domains')) {
             foreach ($project->domains()->orderByDesc('is_primary')->orderBy('id')->pluck('domain') as $domain) {
                 $hosts[] = self::normalizeHost((string) $domain);
             }
@@ -360,7 +359,7 @@ final class ProjectHostResolver
 
     public static function findByHost(string $host): ?Project
     {
-        if (Schema::hasTable('project_domains')) {
+        if (SchemaMemo::hasTable('project_domains')) {
             $domain = ProjectDomain::query()
                 ->where('domain', $host)
                 ->with(['project' => fn ($q) => $q->where('is_active', true)])
@@ -371,7 +370,7 @@ final class ProjectHostResolver
             }
         }
 
-        if (Schema::hasColumn('projects', 'primary_domain')) {
+        if (SchemaMemo::hasColumn('projects', 'primary_domain')) {
             return Project::query()
                 ->active()
                 ->where('primary_domain', $host)

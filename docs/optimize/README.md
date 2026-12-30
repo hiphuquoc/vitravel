@@ -16,7 +16,8 @@ Thư mục này ghi lại kết quả đo, phần **đã sửa trong code**, và
 
 | Doc | Phạm vi |
 |-----|---------|
-| [05-home.md](./05-home.md) | Trang chủ — hero LCP, featured lazy, skeleton carousel |
+| [06-server-rendering.md](./06-server-rendering.md) | Render phía server, truy vấn DB, HTML cache và số đo trước/sau |
+| [05-home.md](./05-home.md) | Trang chủ — hero LCP, featured SSR |
 | [01-hotel-stay-detail.md](./01-hotel-stay-detail.md) | Chi tiết lưu trú / khách sạn |
 | [02-tour-cruise-detail.md](./02-tour-cruise-detail.md) | Chi tiết tour / du thuyền |
 | [03-listing-catalog.md](./03-listing-catalog.md) | Hub / danh mục / filter listing |

@@ -2,7 +2,7 @@
 <?php
 
 /**
- * Refresh home sections / slides / ferry / company without full ContentSeeder.
+ * Refresh home sections / slides / transport / company without full ContentSeeder.
  */
 
 use App\Models\CompanyProfile;
@@ -24,6 +24,11 @@ use Illuminate\Contracts\Console\Kernel;
 require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+if ($app->environment('production') && ! in_array('--force', $argv, true)) {
+    fwrite(STDERR, "Script này ghi đè dữ liệu trang chủ và dịch vụ. Thêm --force nếu thực sự muốn chạy trên production.\n");
+    exit(1);
+}
 
 $profiles = ['phuquy', 'hicatba', 'vitravel'];
 
@@ -102,20 +107,19 @@ foreach ($profiles as $code) {
         $desc = $slide?->translation('vi')?->description;
         echo '  slide0: '.mb_substr((string) $desc, 0, 80)."\n";
 
-        // SoftDeletes + unique(project_id, cluster, slug/code): force-delete
-        // trashed ferry rows or ServiceCatalogSeeder insert will conflict.
-        Service::withTrashed()->where('cluster', 'ferry')->each(function (Service $s) {
+        // unique(project_id, cluster, slug/code): xóa dữ liệu cụm di chuyển trước khi seed lại.
+        Service::query()->where('cluster', 'train')->each(function (Service $s) {
             $s->options()->each(function ($o) {
                 $o->translations()->delete();
                 $o->delete();
             });
             $s->translations()->delete();
-            $s->forceDelete();
+            $s->delete();
         });
-        ServiceCategory::withTrashed()->where('cluster', 'ferry')->forceDelete();
+        ServiceCategory::query()->where('cluster', 'train')->delete();
         (new ServiceCatalogSeeder)->run();
-        $ferryCodes = Service::query()->where('cluster', 'ferry')->orderBy('id')->pluck('code')->all();
-        echo '  ferry: '.implode(', ', $ferryCodes)."\n";
+        $ferryCodes = Service::query()->where('cluster', 'train')->orderBy('id')->pluck('code')->all();
+        echo '  train: '.implode(', ', $ferryCodes)."\n";
     }
 
     ProjectSeed::clearProfile();

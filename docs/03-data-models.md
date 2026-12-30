@@ -527,6 +527,7 @@ Article 1—n Comment
 | Bảng | `service_categories`, `services`, `service_translations`, `service_options`, `service_option_translations` |
 | Config | `config/services_catalog.php` (clusters + `hub_to_cluster`); hubs + types trong `config/seo.php` |
 | SEO types | `trains_hub`, `flights_hub`, `stays_hub`, `experiences_hub`, `extras_hub`, `service_category`, `service` |
+| Cấu trúc hub | 5 cụm cố định cho mọi dự án; bật/tắt theo dự án ([`19-hub-structure.md`](19-hub-structure.md)) |
 | Seed keys | `service_clusters`, `service_categories`, `services`, `service_listing_faqs`, `price_guest_types`, `price_table_defaults` — trong `project/seed_{name}.php` |
 | Seeder | `ServiceCatalogSeeder` (sau `ContentSeeder`); `PriceTableSeeder` (sau catalogue, không ghi đè rate có sẵn); `SeoHierarchySeeder` cuối |
 | Public | `ServiceController` + `ListingChrome` / `partials/listing-catalog`; `RoutingController` dispatch; views `pages/services/{hub,index,show}` |

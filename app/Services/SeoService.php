@@ -78,6 +78,8 @@ class SeoService
             ?? (filled($entry->type) ? (string) $entry->type : null)
             ?? (filled($entry->reference_type) ? (string) $entry->reference_type : null);
 
+        $parentMoved = (int) ($entry->parent_id ?? 0) !== (int) ($parentEntry?->id ?? 0);
+
         $entry->fill([
             'type' => $resolvedType,
             'parent_id' => $parentEntry?->id,
@@ -106,7 +108,9 @@ class SeoService
             'canonical_url' => $data['canonical_url'] ?? null,
             'status' => $data['status'] ?? 'draft',
                 'translation_status' => $data['translation_status'] ?? 'manual',
-            'published_at' => $data['published_at'] ?? (($data['status'] ?? '') === 'published' ? now() : null),
+            'published_at' => $data['published_at'] ?? (($data['status'] ?? '') === 'published'
+                ? ($existingTranslation?->published_at ?? now())
+                : null),
             'project_id' => $entry->project_id ?? ProjectContext::id(),
         ];
 
@@ -121,6 +125,25 @@ class SeoService
 
         // Khi đổi slug/parent của cha → cascade cập nhật slug_full mọi con (cùng locale)
         $this->cascadeSlugFullChildren($entry, $locale);
+
+        // parent_id dùng chung cho mọi ngôn ngữ: cập nhật đường dẫn của các locale còn lại.
+        if ($parentMoved && $parentEntry) {
+            $parentEntry->loadMissing('translations');
+            foreach ($entry->translations as $other) {
+                if ((int) $other->language_id === (int) $languageId || ! filled($other->slug) || $this->isParkedSlugFull($other->slug_full)) {
+                    continue;
+                }
+                $parentFull = $parentEntry->translations->firstWhere('language_id', $other->language_id)?->slug_full;
+                $code = Language::query()->whereKey($other->language_id)->value('code');
+                if (! filled($parentFull) || ! $code) {
+                    continue;
+                }
+                $newFull = $this->normalizeSlugFull(rtrim((string) $parentFull, '/').'/'.Str::slug((string) $other->slug));
+                if ($newFull !== $other->slug_full && $this->repairSlugFull($other, $newFull, (int) $other->language_id)) {
+                    $this->cascadeSlugFullChildren($entry, (string) $code);
+                }
+            }
+        }
 
         return $entry->fresh(['translations']);
     }
@@ -186,13 +209,8 @@ class SeoService
                     ? $this->normalizeSlugFull(rtrim((string) $parentFull, '/').'/'.$slug)
                     : $this->normalizeSlugFull('/'.$slug);
                 if ($currentFull !== $expected) {
-                    if ($persistRepair) {
-                        $old = $trans->slug_full;
-                        $trans->forceFill(['slug_full' => $expected])->save();
-                        $languageId = Language::idByCode($locale);
-                        if ($languageId) {
-                            $this->createRedirect301($old, $expected, $languageId);
-                        }
+                    if ($persistRepair && ! $this->repairSlugFull($trans, $expected, (int) $trans->language_id)) {
+                        return $currentFull;
                     }
 
                     return $expected;
@@ -210,13 +228,9 @@ class SeoService
         }
 
         $rebuilt = $this->buildSlugFull((string) ($entry->type ?? ''), $locale, $slug, $parent);
-        if ($persistRepair && $rebuilt !== (string) $trans->slug_full) {
-            $old = $trans->slug_full;
-            $trans->forceFill(['slug_full' => $rebuilt])->save();
-            $languageId = Language::idByCode($locale);
-            if ($languageId) {
-                $this->createRedirect301($old, $rebuilt, $languageId);
-            }
+        if ($persistRepair && $rebuilt !== (string) $trans->slug_full
+            && ! $this->repairSlugFull($trans, $rebuilt, (int) $trans->language_id)) {
+            return $currentFull ?? $rebuilt;
         }
 
         return $rebuilt;
@@ -293,7 +307,12 @@ class SeoService
             $query->where('id', '!=', $ignoreTranslationId);
         }
 
-        $conflicts = $query->get()->filter(fn (SeoEntryTranslation $trans) => $this->slugFullConflictIsActive($trans));
+        $all = $query->get();
+        $conflicts = $all->filter(fn (SeoEntryTranslation $trans) => $this->slugFullConflictIsActive($trans));
+        // Bản ghi mồ côi vẫn chiếm unique index: giải phóng trước khi ghi.
+        foreach ($all->diffKeys($conflicts) as $stale) {
+            $this->parkTranslationSlugFull($stale, '__orphaned');
+        }
         if ($conflicts->isEmpty()) {
             return;
         }
@@ -354,6 +373,11 @@ class SeoService
         ])->save();
     }
 
+    private ?bool $hasRedirectTable = null;
+
+    /** @var array<int, Language|null> */
+    private array $redirectLanguages = [];
+
     /**
      * Hitour SeoTranslation style: locale prefix nếu không phải default; upsert + chain-update.
      * Không tạo self-redirect / vòng 2 chiều (tránh ERR_TOO_MANY_REDIRECTS).
@@ -363,13 +387,17 @@ class SeoService
         if (empty($old) || empty($new)) {
             return;
         }
+        if ($this->isParkedSlugFull($old) || $this->isParkedSlugFull($new)) {
+            return;
+        }
 
         try {
-            if (! Schema::hasTable('redirect_info')) {
+            $this->hasRedirectTable ??= Schema::hasTable('redirect_info');
+            if (! $this->hasRedirectTable) {
                 return;
             }
 
-            $lang = Language::query()->find($languageId);
+            $lang = $this->redirectLanguages[$languageId] ??= Language::query()->find($languageId);
             $prefix = ($lang && ! $lang->is_default) ? '/'.$lang->code : '';
 
             $urlOld = $this->normalizeRedirectPath($prefix.'/'.ltrim($old, '/'));
@@ -379,8 +407,8 @@ class SeoService
                 return;
             }
 
-            // Không giữ chiều ngược (B→A) khi đang ghi A→B
-            SeoRedirect::query()->where('url_old', $urlNew)->where('url_new', $urlOld)->delete();
+            // URL đích đang sống: không để redirect cũ che URL này.
+            SeoRedirect::query()->where('url_old', $urlNew)->delete();
 
             $exists = SeoRedirect::query()->where('url_old', $urlOld)->exists();
             if (! $exists) {
@@ -407,6 +435,38 @@ class SeoService
                 'language_id' => $languageId,
             ]);
         }
+    }
+
+    public function isParkedSlugFull(?string $path): bool
+    {
+        $path = ltrim((string) $path, '/');
+
+        return str_starts_with($path, '__orphaned-') || str_starts_with($path, '__trashed-');
+    }
+
+    /**
+     * Ghi slug_full đã vá nếu đường dẫn còn trống. Trả false khi bị chiếm bởi bản ghi đang sống.
+     */
+    protected function repairSlugFull(SeoEntryTranslation $trans, string $newFull, int $languageId): bool
+    {
+        $old = $trans->slug_full;
+        $taken = SeoEntryTranslation::withoutGlobalScope('project')
+            ->where('project_id', $trans->project_id)
+            ->where('language_id', $languageId)
+            ->where('slug_full', $newFull)
+            ->where('id', '!=', $trans->id)
+            ->first();
+        if ($taken) {
+            if ($this->slugFullConflictIsActive($taken)) {
+                return false;
+            }
+            $this->parkTranslationSlugFull($taken, '__orphaned');
+        }
+
+        $trans->forceFill(['slug_full' => $newFull])->save();
+        $this->createRedirect301($old, $newFull, $languageId);
+
+        return true;
     }
 
     protected function normalizeRedirectPath(string $path): string
@@ -524,8 +584,20 @@ class SeoService
         // Truy vấn mọi con mà không bị chặn bởi project global scope
         $children = $parent->children()
             ->withoutGlobalScope('project')
+            ->where('project_id', $parent->project_id)
             ->with(['translations' => fn ($q) => $q->withoutGlobalScope('project')])
             ->get();
+
+        if ($children->isEmpty()) {
+            return;
+        }
+
+        $parentFull = $this->parentSlugFullForLocale($parent, $locale);
+        $withChildren = SeoEntry::withoutGlobalScope('project')
+            ->whereIn('parent_id', $children->modelKeys())
+            ->distinct()
+            ->pluck('parent_id')
+            ->flip();
 
         foreach ($children as $child) {
             // Cập nhật lại level của node con = level của cha + 1
@@ -539,20 +611,19 @@ class SeoService
                 continue;
             }
 
-            $newFull = $this->buildSlugFull(
-                (string) ($child->type ?? ''),
-                $locale,
-                (string) $childTrans->slug,
-                $parent,
-            );
+            $newFull = filled($parentFull)
+                ? $this->normalizeSlugFull(rtrim((string) $parentFull, '/').'/'.ltrim(Str::slug((string) $childTrans->slug), '/'))
+                : $this->buildSlugFull((string) ($child->type ?? ''), $locale, (string) $childTrans->slug, $parent);
 
             if ($this->normalizeSlugFull((string) ($childTrans->slug_full ?? '')) !== $this->normalizeSlugFull($newFull)) {
-                $oldFull = $childTrans->slug_full;
-                $childTrans->forceFill(['slug_full' => $newFull])->save();
-                $this->createRedirect301($oldFull, $newFull, $languageId);
+                if (! $this->repairSlugFull($childTrans, $newFull, (int) $languageId)) {
+                    continue;
+                }
             }
 
-            $this->cascadeSlugFullChildren($child, $locale);
+            if ($withChildren->has($child->id)) {
+                $this->cascadeSlugFullChildren($child, $locale);
+            }
         }
     }
 
@@ -567,50 +638,27 @@ class SeoService
             return null;
         }
 
-        foreach (Language::contentLocaleChain($locale) as $code) {
-            $languageId = Language::idByCode($code);
-            if (! $languageId) {
-                continue;
-            }
+        if (str_starts_with($withoutSlash, '__trashed-') || str_starts_with($withoutSlash, '__orphaned-')) {
+            return null;
+        }
 
-            // 1. Thử tìm trong Scope dự án hiện tại trước
-            $query = SeoEntryTranslation::query()
-                ->where('language_id', $languageId)
-                ->where(function ($q) use ($normalized, $withoutSlash) {
-                    $q->where('slug_full', $normalized)
-                        ->orWhere('slug_full', $withoutSlash);
-                });
+        $ids = Language::contentLanguageIdChain($locale);
+        if ($ids === []) {
+            return null;
+        }
 
-            if ($publishedOnly) {
-                $query->where('status', 'published');
-            }
+        // Chỉ tra trong project hiện tại: URL của project khác không được phục vụ chéo domain.
+        $query = SeoEntryTranslation::query()
+            ->whereIn('language_id', $ids)
+            ->whereIn('slug_full', [$normalized, $withoutSlash]);
+        if ($publishedOnly) {
+            $query->where('status', 'published');
+        }
+        $matches = $query->get()->keyBy('language_id');
 
-            $trans = $query->first();
-
-            // 2. Fallback tìm không phân biệt project_id (hỗ trợ các URL chuyên mục con của dự án con/tỉnh thành)
+        foreach ($ids as $languageId) {
+            $trans = $matches->get($languageId);
             if (! $trans) {
-                $fallbackQuery = SeoEntryTranslation::withoutGlobalScope('project')
-                    ->where('language_id', $languageId)
-                    ->where(function ($q) use ($normalized, $withoutSlash) {
-                        $q->where('slug_full', $normalized)
-                            ->orWhere('slug_full', $withoutSlash);
-                    });
-
-                if ($publishedOnly) {
-                    $fallbackQuery->where('status', 'published');
-                }
-
-                $trans = $fallbackQuery->first();
-            }
-
-            if (! $trans) {
-                continue;
-            }
-
-            $transPath = ltrim((string) $trans->slug_full, '/');
-            if ($transPath === ''
-                || str_starts_with($transPath, '__trashed-')
-                || str_starts_with($transPath, '__orphaned-')) {
                 continue;
             }
 
@@ -618,7 +666,7 @@ class SeoService
                 ->with([
                     'reference' => fn ($q) => $q->withoutGlobalScope('project'),
                     'parent.translations',
-                    'translations' => fn ($q) => $q->withoutGlobalScope('project'),
+                    'translations',
                 ])
                 ->find($trans->seo_entry_id);
 
@@ -638,10 +686,23 @@ class SeoService
     public function hubPublicUrl(string $hubKey, ?string $locale = null): string
     {
         $locale ??= app()->getLocale();
-        $entry = $this->ensureHub($hubKey, $locale);
-        $trans = $entry->translationExact($locale) ?? $entry->translation($locale);
 
-        return $this->publicUrl($trans, $locale);
+        return seo_url($this->hubSlugFullPath($hubKey, $locale), $locale);
+    }
+
+    /** Hub gần nhất của một entry (dùng khi locale đích chưa có bản dịch). */
+    public function hubPathForEntry(SeoEntry $entry, string $locale): ?string
+    {
+        $type = (string) $entry->type;
+        $hubKey = match ($type) {
+            'tours_hub', 'country', 'tour_category', 'package_tour' => 'tours_hub',
+            'cruises_hub', 'cruise_type', 'package_cruise' => 'cruises_hub',
+            'guide_hub', 'blog_category', 'article' => 'guide_hub',
+            'service', 'service_category' => config('services_catalog.clusters.'.$entry->reference?->cluster.'.hub_key'),
+            default => is_array(config("seo.hubs.{$type}")) ? $type : null,
+        };
+
+        return $hubKey ? $this->hubSlugFullPath((string) $hubKey, $locale) : null;
     }
 
     /**
@@ -652,8 +713,16 @@ class SeoService
      */
     public function namedSeoPath(string $routeName, array $params = [], ?string $locale = null): ?string
     {
+        if (! preg_match('/^(tours|cruises|guide|services)\./', $routeName)) {
+            return null;
+        }
+
         $locale ??= app()->getLocale();
-        $cacheKey = $routeName . ':' . $locale . ':' . json_encode($params);
+        $params = array_map(static fn ($v) => is_scalar($v) ? (string) $v : null, $params);
+        if (isset($params['cluster'])) {
+            $params['cluster'] = \App\Support\HubRegistry::normalizeCluster($params['cluster']);
+        }
+        $cacheKey = ProjectContext::id().':'.$routeName.':'.$locale.':'.json_encode($params);
         if (array_key_exists($cacheKey, $this->memoNamedPaths)) {
             return $this->memoNamedPaths[$cacheKey];
         }
@@ -737,15 +806,10 @@ class SeoService
             return null;
         }
 
-        $cat = ServiceCategory::query()
-            ->with(['seoEntry.translations'])
-            ->where('cluster', $cluster)
-            ->where('slug', $categorySlug)
-            ->first();
-
-        $full = $cat?->seoEntry?->translation($locale)?->slug_full;
+        $full = $this->entitySlugFull(ServiceCategory::class, $cluster.':'.$categorySlug, $locale)
+            ?? $this->seoSlugFullByTypeAndSlug('service_category', $categorySlug, $locale);
         if ($full) {
-            return $this->normalizeSlugFull($full);
+            return $full;
         }
 
         $hub = $this->serviceClusterHubPath($cluster, $locale);
@@ -767,8 +831,11 @@ class SeoService
         return $full ? $this->normalizeSlugFull($full) : null;
     }
 
-    protected function composeSlugPath(string $hub, ?string ...$segments): ?string
+    protected function composeSlugPath(?string $hub, ?string ...$segments): ?string
     {
+        if (! filled($hub)) {
+            return null;
+        }
         $parts = [$hub];
         foreach ($segments as $seg) {
             if (! filled($seg) || is_array($seg)) {
@@ -784,18 +851,89 @@ class SeoService
     protected array $memoNamedPaths = [];
     protected array $memoHubEntries = [];
 
+    /** @var array<int|string, array<string, SeoEntry>> */
+    protected array $memoHubIndex = [];
+
+    /** @var array<string, array<string, array<int, string>>> */
+    protected array $memoSlugIndex = [];
+
+    /** Hub SEO của project hiện tại, chỉ đọc (public render không tạo bản ghi). */
+    public function findHub(string $hubKey): ?SeoEntry
+    {
+        $scope = ProjectContext::id() ?? 0;
+        if (! isset($this->memoHubIndex[$scope]) || app()->runningInConsole()) {
+            $types = array_values(array_filter(array_map(
+                static fn ($cfg) => is_array($cfg) ? ($cfg['seo_type'] ?? null) : null,
+                (array) config('seo.hubs', []),
+            )));
+            $index = [];
+            $entries = SeoEntry::query()
+                ->whereIn('type', $types)
+                ->with(['translations', 'reference'])
+                ->orderBy('id')
+                ->get();
+            foreach ($entries as $entry) {
+                if ($entry->reference && ! isset($index[$entry->type])) {
+                    $index[$entry->type] = $entry;
+                }
+            }
+            $this->memoHubIndex[$scope] = $index;
+        }
+
+        $type = (string) config("seo.hubs.{$hubKey}.seo_type", $hubKey);
+
+        return $this->memoHubIndex[$scope][$type] ?? null;
+    }
+
     public function hubSlugFullPath(string $hubKey, string $locale): string
     {
-        $cacheKey = $hubKey . ':' . $locale;
+        $cacheKey = ProjectContext::id().':'.$hubKey.':'.$locale;
         if (isset($this->memoHubPaths[$cacheKey])) {
             return $this->memoHubPaths[$cacheKey];
         }
 
-        $entry = $this->ensureHub($hubKey, $locale);
-        $full = $this->resolveEntrySlugFull($entry, $locale)
-            ?? '/'.ltrim((string) (config("seo.hubs.{$hubKey}.default_slug") ?? $hubKey), '/');
+        $full = $this->findHub($hubKey)?->translation($locale)?->slug_full;
+        if (! filled($full)) {
+            $full = '/'.ltrim((string) (config("seo.hubs.{$hubKey}.default_slug") ?? $hubKey), '/');
+        }
 
         return $this->memoHubPaths[$cacheKey] = $this->normalizeSlugFull((string) $full);
+    }
+
+    /** slug_full theo slug của entity (ServiceCategory / CruiseType), nạp một lần cho cả project. */
+    protected function entitySlugFull(string $model, string $key, string $locale): ?string
+    {
+        $scope = 'e:'.ProjectContext::id().':'.$model;
+        if (! isset($this->memoSlugIndex[$scope]) || app()->runningInConsole()) {
+            $index = [];
+            $rows = $model::query()->with('seoEntry.translations')->get();
+            foreach ($rows as $row) {
+                $k = $model === ServiceCategory::class ? $row->cluster.':'.$row->slug : (string) $row->slug;
+                foreach ($row->seoEntry?->translations ?? [] as $t) {
+                    if (PageSeo::isLiveTranslation($t)) {
+                        $index[$k][(int) $t->language_id] = (string) $t->slug_full;
+                    }
+                }
+            }
+            $this->memoSlugIndex[$scope] = $index;
+        }
+
+        return $this->pickIndexed($this->memoSlugIndex[$scope][$key] ?? [], $locale);
+    }
+
+    /** @param  array<int, string>  $byLanguage */
+    protected function pickIndexed(array $byLanguage, string $locale): ?string
+    {
+        if ($byLanguage === []) {
+            return null;
+        }
+        foreach (Language::contentLanguageIdChain($locale) as $id) {
+            if (isset($byLanguage[$id])) {
+                return $this->normalizeSlugFull($byLanguage[$id]);
+            }
+        }
+
+        return null;
     }
 
     protected function countrySlugFullPath(?string $countrySlug, string $locale): ?string
@@ -819,24 +957,14 @@ class SeoService
             return null;
         }
 
-        $countryPath = $this->countrySlugFullPath($countrySlug, $locale);
-        $composed = $countryPath
-            ? $this->normalizeSlugFull(rtrim($countryPath, '/').'/'.$categorySlug)
-            : null;
-
         $full = $this->seoSlugFullByTypeAndSlug('tour_category', $categorySlug, $locale);
         if ($full) {
-            $normalized = $this->normalizeSlugFull($full);
-            // Orphan flat `/topic` (no parent in tree) → ưu tiên ghép theo country hub.
-            $segments = array_values(array_filter(explode('/', trim($normalized, '/'))));
-            if (count($segments) <= 1 && $composed) {
-                return $composed;
-            }
-
-            return $normalized;
+            return $full;
         }
 
-        return $composed;
+        $parent = $this->countrySlugFullPath($countrySlug, $locale) ?? $this->hubSlugFullPath('tours_hub', $locale);
+
+        return $this->normalizeSlugFull(rtrim($parent, '/').'/'.$categorySlug);
     }
 
     protected function cruiseTypeSlugFullPath(?string $typeSlug, string $locale): ?string
@@ -845,16 +973,9 @@ class SeoService
             return null;
         }
 
-        $type = CruiseType::query()
-            ->with(['seoEntry.translations'])
-            ->where('slug', $typeSlug)
-            ->first();
-
-        $full = $type?->seoEntry
-            ? $this->resolveEntrySlugFull($type->seoEntry, $locale)
-            : null;
+        $full = $this->entitySlugFull(CruiseType::class, $typeSlug, $locale);
         if ($full) {
-            return $this->normalizeSlugFull($full);
+            return $full;
         }
 
         // Fallback: leaf slug on SEO translation (cruise_types.slug may differ)
@@ -912,20 +1033,79 @@ class SeoService
             return null;
         }
 
-        $trans = SeoEntryTranslation::query()
-            ->whereIn('language_id', $ids)
-            ->where('slug', $slug)
-            ->whereHas('seoEntry', function ($q) use ($seoType) {
-                $q->where('type', $seoType)
-                    ->orWhere(function ($q2) use ($seoType) {
-                        // Seed cũ: type trống nhưng reference_type = morph key
-                        $q2->where('reference_type', $seoType)
-                            ->where(function ($q3) {
-                                $q3->whereNull('type')->orWhere('type', '');
+        $base = function () use ($seoType) {
+            return SeoEntryTranslation::query()
+                ->join('seo_entries as se', 'se.id', '=', 'seo_entry_translations.seo_entry_id')
+                ->where('seo_entry_translations.status', 'published')
+                ->when(ProjectContext::id(), fn ($q, $pid) => $q->where('se.project_id', $pid))
+                ->where(function ($q) use ($seoType) {
+                    $q->where('se.type', $seoType)
+                        ->orWhere(function ($q2) use ($seoType) {
+                            // Seed cũ: type trống nhưng reference_type = morph key
+                            $q2->where('se.reference_type', $seoType)
+                                ->where(function ($q3) {
+                                    $q3->whereNull('se.type')->orWhere('se.type', '');
+                                });
+                        });
+                })
+                ->select([
+                    'seo_entry_translations.slug',
+                    'seo_entry_translations.slug_full',
+                    'seo_entry_translations.language_id',
+                    'seo_entry_translations.status',
+                ]);
+        };
+
+        // Nhóm nhỏ: nạp một lần cho cả project thay vì mỗi link một query.
+        $indexed = ['country', 'tour_category', 'cruise_type', 'blog_category', 'service_category', 'package_tour', 'package_cruise', 'article'];
+        if (in_array($seoType, $indexed, true) && ! app()->runningInConsole()) {
+            $scope = 't:'.ProjectContext::id().':';
+            if (! isset($this->memoSlugIndex[$scope.$seoType])) {
+                foreach ($indexed as $type) {
+                    $this->memoSlugIndex[$scope.$type] = [];
+                }
+                $rows = SeoEntryTranslation::query()
+                    ->join('seo_entries as se', 'se.id', '=', 'seo_entry_translations.seo_entry_id')
+                    ->where('seo_entry_translations.status', 'published')
+                    ->when(ProjectContext::id(), fn ($q, $pid) => $q->where('se.project_id', $pid))
+                    ->where(function ($q) use ($indexed) {
+                        $q->whereIn('se.type', $indexed)
+                            ->orWhere(function ($q2) use ($indexed) {
+                                $q2->whereIn('se.reference_type', $indexed)
+                                    ->where(fn ($q3) => $q3->whereNull('se.type')->orWhere('se.type', ''));
                             });
-                    });
-            })
-            ->get();
+                    })
+                    ->select([
+                        'se.id as entry_id', 'se.type', 'se.reference_type', 'seo_entry_translations.slug',
+                        'seo_entry_translations.slug_full', 'seo_entry_translations.language_id',
+                    ])
+                    ->toBase()
+                    ->get();
+                $byEntry = [];
+                $live = [];
+                foreach ($rows as $row) {
+                    $path = ltrim((string) $row->slug_full, '/');
+                    if ($path === '' || str_starts_with($path, '__')) {
+                        continue;
+                    }
+                    $byEntry[$row->entry_id][(int) $row->language_id] = (string) $row->slug_full;
+                    $live[] = $row;
+                }
+                // Slug của bất kỳ ngôn ngữ nào cũng trỏ về URL đúng locale của cùng entry.
+                foreach ($live as $row) {
+                    $type = filled($row->type) ? $row->type : $row->reference_type;
+                    $this->memoSlugIndex[$scope.$type][mb_strtolower((string) $row->slug)] ??= $byEntry[$row->entry_id];
+                }
+            }
+
+            return $this->pickIndexed($this->memoSlugIndex[$scope.$seoType][mb_strtolower($slug)] ?? [], $locale);
+        }
+
+        $trans = $base()
+            ->whereIn('seo_entry_translations.language_id', $ids)
+            ->where('seo_entry_translations.slug', $slug)
+            ->get()
+            ->filter(fn (SeoEntryTranslation $t) => PageSeo::isLiveTranslation($t));
 
         // Ưu tiên theo chuỗi locale (current → en → vi)
         $picked = \App\Support\LocaleContent::firstTranslation($trans, $locale);
@@ -1062,6 +1242,10 @@ class SeoService
         if ($fromModel !== null && $fromModel !== '') {
             return (int) $fromModel;
         }
+        // Bản ghi legacy không thuộc dự án nào: không gán SEO của nó cho dự án đang chạy.
+        if (array_key_exists('project_id', $model->getAttributes()) && $model->exists) {
+            return null;
+        }
 
         return ProjectContext::id();
     }
@@ -1174,7 +1358,8 @@ class SeoService
      */
     public function ensureHub(string $hubKey, string $locale = 'vi'): SeoEntry
     {
-        $cacheKey = $hubKey . ':' . $locale;
+        $hubKey = \App\Support\HubRegistry::normalizeHub($hubKey);
+        $cacheKey = ProjectContext::id().':'.$hubKey.':'.$locale;
         if (isset($this->memoHubEntries[$cacheKey])) {
             return $this->memoHubEntries[$cacheKey];
         }
@@ -1271,11 +1456,7 @@ class SeoService
                 if ($trans && filled($trans->slug) && (int) $trans->language_id === (int) $languageId) {
                     $newFull = $this->buildSlugFull($childType, $locale, (string) $trans->slug, $hub);
                     if ($trans->slug_full !== $newFull) {
-                        $oldFull = $trans->slug_full;
-                        $trans->forceFill(['slug_full' => $newFull])->save();
-                        if ($languageId) {
-                            $this->createRedirect301($oldFull, $newFull, $languageId);
-                        }
+                        $this->repairSlugFull($trans, $newFull, (int) $languageId);
                     }
                 }
 
@@ -1334,11 +1515,13 @@ class SeoService
     /**
      * Rebuild SEO tree cho 5 cụm dịch vụ: hub → service_category → service.
      */
-    public function rebuildServicesSeoTree(string $locale = 'vi'): void
+    public function rebuildServicesSeoTree(string $locale = 'vi', ?string $onlyCluster = null): void
     {
+        $languageId = Language::idByCode($locale);
+        $isDefault = $locale === Language::defaultCode();
         foreach (config('services_catalog.clusters', []) as $cluster => $cfg) {
             $hubKey = $cfg['hub_key'] ?? null;
-            if (! $hubKey) {
+            if (! $hubKey || ($onlyCluster !== null && $cluster !== $onlyCluster)) {
                 continue;
             }
 
@@ -1347,7 +1530,11 @@ class SeoService
             ServiceCategory::query()
                 ->forCluster($cluster)
                 ->with(['seoEntry.translations'])
-                ->each(function (ServiceCategory $cat) use ($hub, $locale) {
+                ->each(function (ServiceCategory $cat) use ($hub, $locale, $languageId, $isDefault) {
+                    // Không tự sinh bản dịch SEO cho ngôn ngữ phụ khi chưa có.
+                    if (! $isDefault && ! $cat->seoEntry?->translations->firstWhere('language_id', $languageId)) {
+                        return;
+                    }
                     $this->ensureSeoFor($cat, 'service_category', $locale, [
                         'slug' => $cat->slug,
                         'title' => $cat->name,
@@ -1359,32 +1546,68 @@ class SeoService
                     ]);
                 });
 
+            $branch = [(int) $hub->id => (string) $hub->translations()->where('language_id', $languageId)->value('slug_full')];
+            foreach (SeoEntry::query()->where('parent_id', $hub->id)->where('type', 'service_category')->with('translations')->get() as $catEntry) {
+                $branch[(int) $catEntry->id] = (string) $catEntry->translations->firstWhere('language_id', $languageId)?->slug_full;
+            }
+
             Service::query()
                 ->published()
                 ->forCluster($cluster)
-                ->with(['category.seoEntry', 'seoEntry.translations', 'translations'])
-                ->each(function (Service $service) use ($hub, $locale) {
-                    $parentId = $service->category?->seoEntry?->id ?: $hub->id;
-                    $pkgTrans = $service->translation($locale) ?? $service->translation();
-                    $seoTrans = $service->seoEntry?->translation($locale);
+                ->with(['category.seoEntry.translations', 'seoEntry.translations', 'translations'])
+                ->each(function (Service $service) use ($hub, $branch, $locale, $languageId, $isDefault) {
+                    $entry = $service->seoEntry;
+                    $currentParent = (int) ($entry?->parent_id ?? 0);
+                    if ($currentParent && array_key_exists($currentParent, $branch)) {
+                        // Giữ cha SEO đang có trong cùng nhánh để không đổi URL đã xuất bản.
+                        $parentId = $currentParent;
+                        $parentFull = $branch[$currentParent];
+                        if ($parentFull === '') {
+                            return;
+                        }
+                    } else {
+                        $categoryEntry = $service->category?->seoEntry;
+                        $categoryTrans = $categoryEntry?->translations->firstWhere('language_id', $languageId);
+                        if ($categoryEntry && ! filled($categoryTrans?->slug)) {
+                            return;
+                        }
+                        $parentId = $categoryEntry?->id ?: $hub->id;
+                        $parentFull = $categoryEntry ? (string) $categoryTrans->slug_full : $branch[(int) $hub->id];
+                    }
+                    $pkgTrans = $service->translations->firstWhere('language_id', $languageId);
+                    $seoTrans = $entry?->translations->firstWhere('language_id', $languageId);
+                    // Cây URL đã đúng thì bỏ qua.
+                    if ($entry && $seoTrans && $parentFull !== '' && $entry->type === 'service'
+                        && (int) $entry->parent_id === (int) $parentId
+                        && (int) $entry->project_id === (int) $service->project_id
+                        && filled($seoTrans->slug)
+                        && $seoTrans->slug_full === rtrim($parentFull, '/').'/'.Str::slug((string) $seoTrans->slug)) {
+                        return;
+                    }
+                    if (! $isDefault && ! $seoTrans && ! $pkgTrans) {
+                        return;
+                    }
+                    $pkgTrans ??= $service->translation();
                     $title = $seoTrans?->title ?: ($pkgTrans?->title ?? null);
                     $slug = $seoTrans?->slug ?: (filled($title) ? Str::slug((string) $title) : null);
                     if (! filled($slug)) {
                         return;
                     }
 
-                    $this->syncSeo($service, $locale, [
+                    $this->ensureSeoFor($service, 'service', $locale, [
                         'slug' => $slug,
                         'title' => $title,
                         'seo_title' => $seoTrans?->seo_title ?: $title,
                         'description' => $seoTrans?->seo_description ?: ($pkgTrans?->summary ?? null),
                         'seo_description' => $seoTrans?->seo_description ?: ($pkgTrans?->summary ?? null),
                         'status' => $seoTrans?->status ?: 'published',
+                        'keywords' => $seoTrans?->keywords,
+                        'canonical_url' => $seoTrans?->canonical_url,
                         'parent_id' => $parentId,
                         'rating_aggregate_star' => $service->rating,
                         'rating_aggregate_count' => $service->review_count,
                         'reclaim_slug_full' => true,
-                    ], 'service');
+                    ]);
                 });
         }
     }
@@ -1455,6 +1678,8 @@ class SeoService
                     'description' => $seoTrans?->seo_description,
                     'seo_description' => $seoTrans?->seo_description,
                     'status' => $seoTrans?->status ?: 'published',
+                    'keywords' => $seoTrans?->keywords,
+                    'canonical_url' => $seoTrans?->canonical_url,
                     'parent_id' => $parentId,
                     'rating_aggregate_star' => $package->rating,
                     'rating_aggregate_count' => $package->review_count,
@@ -1501,6 +1726,8 @@ class SeoService
                         'description' => $seoTrans?->seo_description ?: ($catTrans?->description ?? null),
                         'seo_description' => $seoTrans?->seo_description ?: ($catTrans?->description ?? null),
                         'status' => $seoTrans?->status ?: 'published',
+                        'keywords' => $seoTrans?->keywords,
+                        'canonical_url' => $seoTrans?->canonical_url,
                         'parent_id' => $parentId,
                         'country_code' => $country?->code,
                         'reclaim_slug_full' => true,
@@ -1554,6 +1781,8 @@ class SeoService
                     'description' => $seoTrans?->seo_description,
                     'seo_description' => $seoTrans?->seo_description,
                     'status' => $seoTrans?->status ?: 'published',
+                    'keywords' => $seoTrans?->keywords,
+                    'canonical_url' => $seoTrans?->canonical_url,
                     'parent_id' => $parentId,
                     'rating_aggregate_star' => $package->rating,
                     'rating_aggregate_count' => $package->review_count,
@@ -1610,6 +1839,8 @@ class SeoService
                     'description' => $seoTrans?->seo_description ?: ($artTrans?->excerpt ?? null),
                     'seo_description' => $seoTrans?->seo_description ?: ($artTrans?->excerpt ?? null),
                     'status' => $seoTrans?->status ?: 'published',
+                    'keywords' => $seoTrans?->keywords,
+                    'canonical_url' => $seoTrans?->canonical_url,
                     'parent_id' => $parentId,
                     'rating_aggregate_star' => $article->rating,
                     'rating_aggregate_count' => $article->rating_count,

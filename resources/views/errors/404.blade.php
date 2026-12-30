@@ -1,5 +1,6 @@
 @extends('layouts.app')
 
+@php(page_seo()->error())
 @section('title', seo_page_title('Không tìm thấy trang'))
 @section('hide-inquiry', '1')
 
@@ -12,7 +13,7 @@
             Đừng lo — mọi hành trình đẹp đều có vài khúc cua bất ngờ.
         </p>
 
-        <form action="{{ route('search') }}" method="get" class="site-search-bar mt-8 w-full max-w-md" role="search">
+        <form action="{{ locale_route('search') }}" method="get" class="site-search-bar mt-8 w-full max-w-md" role="search">
             <x-icon name="search" class="site-search-bar__icon size-5" />
             <input type="search" name="q" placeholder="Tìm tour, điểm đến..." class="site-search-bar__input" autocomplete="off">
             <button type="submit" class="btn-primary-sm site-search-bar__submit">
@@ -22,9 +23,13 @@
         </form>
 
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="{{ route('home') }}" class="btn-primary">Về trang chủ</a>
-            <a href="{{ locale_route('tours.index', 'viet-nam') }}" class="btn-outline">Xem tour Việt Nam</a>
+            <a href="{{ locale_route('home') }}" class="btn-primary">Về trang chủ</a>
+            @if (hub_enabled('tours_hub'))
+            <a href="{{ locale_route('tours.hub') }}" class="btn-outline">Xem tour</a>
+            @endif
+            @if (hub_enabled('guide_hub'))
             <a href="{{ locale_route('guide.index') }}" class="btn-outline">Đọc cẩm nang du lịch</a>
+            @endif
         </div>
     </section>
 @endsection

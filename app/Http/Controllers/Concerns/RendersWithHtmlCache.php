@@ -25,8 +25,9 @@ trait RendersWithHtmlCache
             $key .= '-'.$keySuffix;
         }
 
-        $html = app(HtmlCacheService::class)->getOrRender($key, $render, $homepage);
+        $cache = app(HtmlCacheService::class);
+        $html = $cache->getOrRender($key, $render, $homepage);
 
-        return response($html ?? '');
+        return response($html ?? '')->header('X-Html-Cache', $cache->lastStatus);
     }
 }

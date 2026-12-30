@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminApiToken;
 use App\Models\Project;
 use App\Models\User;
-use App\Services\ViewDataService;
 use App\Support\AdminAccess;
 use App\Support\ApiResponse;
 use App\Support\ProjectContext;
@@ -138,7 +137,8 @@ class AuthController extends Controller
                 'code' => $project->code,
                 'name' => $project->name,
                 'primary_domain' => $project->primary_domain,
-                'service_clusters' => app(ViewDataService::class)->serviceClusters(),
+                'service_clusters' => app(\App\Services\NavigationMenuService::class)->serviceClusters(null, true),
+                'hubs' => \App\Support\HubRegistry::summary($project),
             ];
             $payload['permissions'] = AdminAccess::permissionsFor($user, $project);
             $payload['project_role'] = collect($payload['projects'])

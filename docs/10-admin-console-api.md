@@ -78,6 +78,19 @@ Quyền map `packages.*`. Editor được tạo/sửa; xóa cần quyền delete
 | GET | `/travel-styles` | Filters: `search`, `is_active` |
 | GET/POST/PUT/DELETE | `/travel-styles[/{id}]` | CRUD |
 
+## Listing hubs
+
+Quyền map `settings.*`. Chi tiết cấu trúc: [`19-hub-structure.md`](19-hub-structure.md).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/listing-hubs` | 9 hub cố định: `key`, `label`, `cluster`, `enabled`, `content_count` |
+| GET | `/listing-hubs/{hubKey}?locale=` | Nội dung hub kèm `enabled`, `cluster`, `content_count`, `children[]` |
+| PUT | `/listing-hubs/{hubKey}` | Lưu nội dung và SEO; chỉ kiểm tra lại cây URL của nhánh đó |
+| PATCH | `/listing-hubs/{hubKey}/status` | Body `{"enabled": false}`. Trả `hub_key`, `enabled`, `hubs[]` |
+
+`/auth/me` trả thêm `current_project.hubs` và `current_project.service_clusters` (đủ 5 cụm, mỗi cụm có `enabled`).
+
 ## Envelope
 
 ```json

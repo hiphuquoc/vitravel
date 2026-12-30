@@ -25,7 +25,14 @@ server {
     }
 
     location = /favicon.ico { access_log off; log_not_found off; }
-    location = /robots.txt  { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; try_files $uri /index.php?$query_string; }
+
+    location ^~ /build/assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        access_log off;
+        try_files $uri =404;
+    }
 
     location ~ \.php$ {
         try_files $uri =404;

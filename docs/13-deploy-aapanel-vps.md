@@ -123,6 +123,13 @@ Staging có thể thêm `*.dev` / subdomain `staging.*` — nhớ `project:domai
 2. **Domain → Add domain** (alias): `www.vitravel.net`, `hicatba.com`, `www.hicatba.com`, `phuquy.net`, `www.phuquy.net`, …
 3. SSL: Let's Encrypt cho **tất cả** domain trên site (aaPanel hỗ trợ multi-domain certificate).
 
+**SSL cho `www` và tự gia hạn:**
+
+- Chứng chỉ của mỗi site phải gồm cả `domain` và `www.domain`. Thiếu `www` thì `https://www.domain` báo lỗi chứng chỉ, và HSTS `includeSubDomains` khiến trình duyệt không cho bỏ qua.
+- Block Nginx cổng 80 phải khai báo `root …/public;` trước `include …/well-known/…` để aaPanel xác thực được file ACME.
+- Thư mục site khai báo trong aaPanel phải trùng với thư mục ứng dụng mà Nginx phục vụ. Nếu hai nơi lệch nhau, việc tự gia hạn chứng chỉ sẽ thất bại.
+- Domain phụ của cùng dự án (ví dụ `hidalat.vn` → `hidalat.com`) nên 301 thẳng về domain chuẩn ngay từ cổng 80 và từ block `www`.
+
 ### Site Admin (bắt buộc — host riêng)
 
 1. **Website → Add site**
@@ -223,10 +230,14 @@ APP_LOCALE=vi
 APP_DEFAULT_LOCALE=vi
 APP_CURRENCY_DEFAULT=VND
 APP_CACHE_HTML=true
+HTML_CACHE_TTL=86400
+HTML_CACHE_AUTO_INVALIDATE=true
+HTML_COMPACT=true
 
 # Multi-project — production: tắt ?project=
 PROJECT_DEFAULT_CODE=vitravel
 PROJECT_PUBLIC_QUERY_OVERRIDE=false
+PROJECT_ENFORCE_CANONICAL_HOST=true
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -378,6 +389,12 @@ Hoặc crontab user `www`:
 * * * * * cd /www/wwwroot/vitravel && php artisan schedule:run >> /dev/null 2>&1
 ```
 
+`routes/console.php` lên lịch `sitemap:generate` lúc 02:30 hằng ngày và `stay-catalog:drain-lists` mỗi phút. Nếu chỉ muốn làm mới sitemap, dùng cron riêng:
+
+```cron
+30 2 * * * cd /www/wwwroot/vitravel.net && php artisan sitemap:generate >> storage/logs/sitemap-generate.log 2>&1
+```
+
 ### 9.2 Queue worker (Supervisor)
 
 Mẫu: [`deploy/supervisor-laravel-worker.ini.example`](deploy/supervisor-laravel-worker.ini.example).
@@ -404,6 +421,8 @@ php artisan queue:restart   # sau mỗi lần deploy
 
 ## 10. Quy trình deploy lặp lại (git pull)
 
+Trước lần deploy có migration `2026_12_30_080000_unify_hub_structure`, hãy sao lưu cơ sở dữ liệu. Migration này chuẩn hóa dữ liệu hub và SEO và không tự hoàn tác. Cần deploy đồng thời backend và admin. Chi tiết: [`19-hub-structure.md`](19-hub-structure.md).
+
 ```bash
 cd /www/wwwroot/vitravel
 git pull --ff-only
@@ -422,6 +441,8 @@ php artisan optimize:clear
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+php artisan html-cache:clear
+php artisan sitemap:generate
 
 php artisan queue:restart
 chown -R www:www storage bootstrap/cache
@@ -456,6 +477,11 @@ Script gợi ý (tự tạo trên server): `deploy/deploy.sh.example`.
 - [ ] SSL xanh trên mọi domain (kể cả admin)  
 - [ ] `APP_DEBUG=false`, `PROJECT_PUBLIC_QUERY_OVERRIDE=false`  
 - [ ] Đổi mật khẩu admin seed  
+- [ ] `/sitemap.xml` và `/robots.txt` của từng domain chỉ chứa domain chuẩn (`php artisan sitemap:verify`)  
+- [ ] Header `X-Html-Cache: HIT` ở lần tải thứ hai của cùng một trang  
+- [ ] Domain cũ 301 về domain mới, giữ nguyên đường dẫn  
+- [ ] `https://www.{domain}` 301 về domain chuẩn và không lỗi chứng chỉ  
+- [ ] Menu admin hiển thị đủ 9 nhóm hub cho mọi dự án  
 
 ---
 
@@ -472,6 +498,11 @@ Script gợi ý (tự tạo trên server): `deploy/deploy.sh.example`.
 | CSS/JS cũ | `npm run build` + hard refresh; kiểm `public/build/manifest.json` |
 | Redirect loop | `php artisan seo:fix-redirects` (nếu có); SSL / `APP_URL` |
 | `?project=` vẫn đổi được trên prod | Đặt `PROJECT_PUBLIC_QUERY_OVERRIDE=false` + `config:cache` |
+| Trang hiển thị nội dung cũ | `php artisan html-cache:clear {code}`; kiểm tra quyền ghi `storage/framework/html-cache-stamps` |
+| Sitemap còn domain cũ | `php artisan project:domain {code} --list` rồi `php artisan sitemap:generate` |
+| Gia hạn SSL thất bại (404 ở `/.well-known/acme-challenge/`) | Thư mục site trong aaPanel phải khớp thư mục ứng dụng; block cổng 80 cần `root …/public` |
+| `Cannot write credential store` | `chown -R www:www storage/app/baseos-connect` |
+| `X-Html-Cache: BYPASS` | Request có query bộ lọc, `preview` hoặc flash session; đây là hành vi đúng |
 
 ---
 
@@ -482,6 +513,7 @@ Script gợi ý (tự tạo trên server): `deploy/deploy.sh.example`.
 | [`11-multi-project-architecture.md`](11-multi-project-architecture.md) | Seed, domain, admin switcher |
 | [`12-admin-users-rbac.md`](12-admin-users-rbac.md) | User / quyền theo project |
 | [`10-admin-console-api.md`](10-admin-console-api.md) | API `/api/v1/admin` |
+| [`19-hub-structure.md`](19-hub-structure.md) | Cấu trúc hub cố định và migration |
 | [`gcs-standard.md`](gcs-standard.md) | Media GCS |
 | [`project/README.md`](../project/README.md) | Schema seed |
 

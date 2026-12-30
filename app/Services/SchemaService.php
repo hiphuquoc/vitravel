@@ -129,12 +129,12 @@ class SchemaService
             'url' => site_base_url(),
             'description' => $site['default_description'] ?? $site['tagline'] ?? null,
             'publisher' => ['@id' => $this->organizationId()],
-            'inLanguage' => app()->getLocale() === 'en' ? 'en' : 'vi',
+            'inLanguage' => $this->language(),
             'potentialAction' => [
                 '@type' => 'SearchAction',
                 'target' => [
                     '@type' => 'EntryPoint',
-                    'urlTemplate' => route('search').'?q={search_term_string}',
+                    'urlTemplate' => $this->routeUrl('search').'?q={search_term_string}',
                 ],
                 'query-input' => 'required name=search_term_string',
             ],
@@ -164,25 +164,23 @@ class SchemaService
             '@type' => 'ListItem',
             'position' => $position++,
             'name' => 'Trang chủ',
-            'item' => route('home'),
+            'item' => $this->routeUrl('home'),
         ];
 
-        foreach (array_values($items) as $item) {
-            if (empty($item['label'])) {
+        $items = array_values(array_filter($items, static fn ($item) => is_array($item) && ! empty($item['label'])));
+        $last = count($items) - 1;
+        foreach ($items as $i => $item) {
+            // Google yêu cầu mọi phần tử trừ phần tử cuối phải có item.
+            if ($i !== $last && empty($item['url'])) {
                 continue;
             }
 
-            $entry = [
+            $elements[] = [
                 '@type' => 'ListItem',
                 'position' => $position++,
                 'name' => $item['label'],
+                'item' => $i === $last ? canonical_url() : $this->absoluteUrl((string) $item['url']),
             ];
-
-            if (! empty($item['url'])) {
-                $entry['item'] = $item['url'];
-            }
-
-            $elements[] = $entry;
         }
 
         return [
@@ -198,6 +196,11 @@ class SchemaService
      */
     public function faqPage(array $faqs): array
     {
+        $faqs = array_filter($faqs, static fn ($faq) => is_array($faq) && filled($faq['q'] ?? null) && filled($faq['a'] ?? null));
+        if ($faqs === []) {
+            return [];
+        }
+
         return [
             '@context' => 'https://schema.org',
             '@type' => 'FAQPage',
@@ -222,9 +225,10 @@ class SchemaService
             '@context' => 'https://schema.org',
             '@type' => 'TouristTrip',
             'name' => $item['title'] ?? null,
-            'description' => $item['highlightsIntro'] ?? ($item['description'] ?? null),
+            'description' => $this->plain($item['highlightsIntro'] ?? ($item['description'] ?? null)),
             'url' => $this->absoluteUrl($url),
-            'touristType' => $item['styles'] ?? null,
+            'touristType' => is_array($item['styles'] ?? null) ? array_values($item['styles']) : ($item['styles'] ?? null),
+            'inLanguage' => $this->language(),
             'provider' => ['@id' => $this->organizationId()],
         ];
 
@@ -241,22 +245,7 @@ class SchemaService
             ];
         }
 
-        $rating = $item['rating'] ?? null;
-        $reviewCount = (int) ($item['reviewCount'] ?? 0);
-        if (filled($rating) && $reviewCount > 0) {
-            $schema['aggregateRating'] = [
-                '@type' => 'AggregateRating',
-                'ratingValue' => $rating,
-                'reviewCount' => $reviewCount,
-                'bestRating' => 5,
-                'worstRating' => 1,
-            ];
-        }
-
-        if ($isCruise) {
-            $schema['additionalType'] = 'https://schema.org/Cruise';
-        }
-
+        // TouristTrip không hỗ trợ aggregateRating (schema.org / Google review snippet).
         return $this->filterNull($schema);
     }
 
@@ -271,20 +260,19 @@ class SchemaService
         $schema = [
             '@context' => 'https://schema.org',
             '@type' => 'Article',
-            'headline' => $article['title'] ?? null,
-            'description' => $article['excerpt'] ?? null,
-            'author' => [
-                '@type' => 'Person',
-                'name' => $article['author'] ?? ($site['name'] ?? 'ViTravel'),
-            ],
-            'datePublished' => $this->isoDate($article['publishedAt'] ?? null),
-            'dateModified' => $this->isoDate($article['updatedAt'] ?? ($article['publishedAt'] ?? null)),
+            'headline' => Str::limit((string) ($article['title'] ?? ''), 110, ''),
+            'description' => $this->plain($article['excerpt'] ?? null),
+            'author' => filled($article['author'] ?? null)
+                ? ['@type' => 'Person', 'name' => $article['author']]
+                : ['@type' => 'Organization', '@id' => $this->organizationId(), 'name' => $site['name'] ?? site_brand()],
+            'datePublished' => $this->isoDate(($article['publishedAt'] ?? null) ?: ($article['updatedAt'] ?? null)),
+            'dateModified' => $this->isoDate(($article['updatedAt'] ?? null) ?: ($article['publishedAt'] ?? null)),
             'mainEntityOfPage' => [
                 '@type' => 'WebPage',
                 '@id' => $this->absoluteUrl($url),
             ],
             'publisher' => ['@id' => $this->organizationId()],
-            'inLanguage' => app()->getLocale() === 'en' ? 'en' : 'vi',
+            'inLanguage' => $this->language(),
         ];
 
         $image = $article['imageDetail'] ?? $article['image'] ?? null;
@@ -330,7 +318,11 @@ class SchemaService
     public function itemList(array $items, ?string $name = null): array
     {
         $elements = [];
-        foreach (array_values($items) as $i => $item) {
+        $items = array_slice(array_values(array_filter($items, static fn ($item) => is_array($item) && filled($item['url'] ?? null))), 0, 30);
+        if ($items === []) {
+            return [];
+        }
+        foreach ($items as $i => $item) {
             $elements[] = $this->filterNull([
                 '@type' => 'ListItem',
                 'position' => $i + 1,
@@ -415,10 +407,42 @@ class SchemaService
         }
 
         try {
-            return \Illuminate\Support\Carbon::parse((string) $value)->toAtomString();
+            $raw = trim((string) $value);
+            if (preg_match('#^\d{1,2}/\d{1,2}/\d{4}$#', $raw)) {
+                return \Illuminate\Support\Carbon::createFromFormat('!d/m/Y', $raw)->toAtomString();
+            }
+
+            return \Illuminate\Support\Carbon::parse($raw)->toAtomString();
         } catch (\Throwable) {
-            return (string) $value;
+            return null;
         }
+    }
+
+    protected function language(): string
+    {
+        $code = app()->getLocale();
+        try {
+            return (string) (\App\Models\Language::byCode($code)?->hreflang ?: $code);
+        } catch (\Throwable) {
+            return $code;
+        }
+    }
+
+    protected function routeUrl(string $name): string
+    {
+        $path = (string) parse_url(locale_route($name), PHP_URL_PATH);
+
+        return $path === '' || $path === '/' ? site_base_url() : $this->absoluteUrl($path);
+    }
+
+    protected function plain(mixed $value): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+        $text = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        return $text === '' ? null : Str::limit($text, 500);
     }
 
     /**

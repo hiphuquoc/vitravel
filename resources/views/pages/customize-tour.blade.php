@@ -28,7 +28,9 @@
                     Cảm ơn bạn đã tin tưởng {{ $brand }}. Chuyên gia phụ trách tuyến của bạn sẽ nghiên cứu yêu cầu và gửi
                     lịch trình chi tiết kèm báo giá qua email trong vòng 24 giờ làm việc.
                 </p>
+                @if (hub_enabled('guide_hub'))
                 <a href="{{ locale_route('guide.index') }}" class="btn-outline site-mt">Đọc cẩm nang trong lúc chờ</a>
+                @endif
             </div>
         </div>
     @else
@@ -65,7 +67,7 @@
                 <p class="field-label field-required form-section__block">{{ $form['destinations_label'] }}</p>
                 <div class="form-pills">
                     @foreach ($form['destinations'] as $c)
-                        <x-form.checkbox-pill name="countries[]" :value="$c" :label="$c" :checked="in_array($c, old('countries', []))" />
+                        <x-form.checkbox-pill name="countries[]" :value="$c" :label="$c" :checked="in_array($c, (array) old('countries', []))" />
                     @endforeach
                 </div>
                 @error('countries')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
@@ -73,7 +75,7 @@
                 <p class="field-label field-required form-section__block">{{ $form['accommodation_label'] }}</p>
                 <div class="form-pills">
                     @foreach ($form['accommodation'] as $a)
-                        <x-form.checkbox-pill name="accommodation[]" :value="$a" :label="$a" :checked="in_array($a, old('accommodation', []))" />
+                        <x-form.checkbox-pill name="accommodation[]" :value="$a" :label="$a" :checked="in_array($a, (array) old('accommodation', []))" />
                     @endforeach
                 </div>
                 @error('accommodation')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror

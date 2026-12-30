@@ -13,24 +13,21 @@
     /** Số card trong 1 hàng desktop — vượt ngưỡng thì dùng snap-carousel dùng chung. */
     $gridCap = (int) ($gridCap ?? 3);
     $useCarousel = $variant === 'compact' && count($items) > $gridCap && ! $isAppend;
+    $hrefFor = static fn (array $item): string => match ($kind) {
+        'cruise' => seo_link($item, 'cruises.show', ['type' => $item['typeSlug'] ?? '', 'slug' => $item['slug'] ?? '']),
+        'service' => seo_link($item, 'services.show', [
+            'cluster' => $item['cluster'] ?? 'stay',
+            'category' => $item['categorySlug'] ?? '',
+            'slug' => $item['slug'] ?? '',
+        ]),
+        default => seo_link($item, 'tours.show', ['country' => $item['countrySlug'] ?? '', 'slug' => $item['slug'] ?? '']),
+    };
 @endphp
 
 @if ($isAppend)
     @foreach ($items as $item)
         @php
-            $href = !empty($item['href'])
-                ? $item['href']
-                : (!empty($item['slugFull'])
-                    ? url('/' . ltrim($item['slugFull'], '/'))
-                    : match ($kind) {
-                        'cruise' => locale_route('cruises.show', ['type' => $item['typeSlug'] ?? '', 'slug' => $item['slug'] ?? '']),
-                        'service' => locale_route('services.show', [
-                            'cluster' => $item['cluster'] ?? 'stay',
-                            'category' => $item['categorySlug'] ?? '',
-                            'slug' => $item['slug'] ?? '',
-                        ]),
-                        default => locale_route('tours.show', ['country' => $item['countrySlug'] ?? '', 'slug' => $item['slug'] ?? '']),
-                    });
+            $href = $hrefFor($item);
         @endphp
         <div class="{{ $itemClass }}" data-listing-item>
             @if ($kind === 'service')
@@ -53,7 +50,7 @@
         <x-icon :name="match ($kind) { 'cruise' => 'cruise', 'service' => 'briefcase', default => 'compass' }" class="size-10 text-muted" />
         <p class="font-semibold">Không tìm thấy kết quả khớp bộ lọc.</p>
         <p class="body-text text-muted">Thử chọn thêm tiêu chí hoặc xoá bớt điều kiện lọc.</p>
-        <a href="{{ route('customize') }}" class="btn-primary site-mt">
+        <a href="{{ locale_route('customize') }}" class="btn-primary site-mt">
             <x-icon name="sparkles" class="size-4" /> Thiết kế hành trình riêng
         </a>
     </div>
@@ -62,17 +59,7 @@
         <div x-ref="track" class="snap-carousel" role="list">
             @foreach ($items as $item)
                 @php
-                    $href = !empty($item['slugFull'])
-                        ? url('/' . ltrim($item['slugFull'], '/'))
-                        : match ($kind) {
-                            'cruise' => locale_route('cruises.show', ['type' => $item['typeSlug'], 'slug' => $item['slug']]),
-                            'service' => locale_route('services.show', [
-                                'cluster' => $item['cluster'],
-                                'category' => $item['categorySlug'],
-                                'slug' => $item['slug'],
-                            ]),
-                            default => locale_route('tours.show', ['country' => $item['countrySlug'], 'slug' => $item['slug']]),
-                        };
+                    $href = $hrefFor($item);
                 @endphp
                 <div class="snap-carousel__item {{ $itemClass }}" role="listitem" data-listing-item>
                     @if ($kind === 'service')
@@ -99,17 +86,7 @@
     <div class="grid site-gap sm:grid-cols-2 lg:grid-cols-3" data-listing-container>
         @foreach ($items as $item)
             @php
-                $href = !empty($item['slugFull'])
-                    ? url('/' . ltrim($item['slugFull'], '/'))
-                    : match ($kind) {
-                        'cruise' => locale_route('cruises.show', ['type' => $item['typeSlug'], 'slug' => $item['slug']]),
-                        'service' => locale_route('services.show', [
-                            'cluster' => $item['cluster'],
-                            'category' => $item['categorySlug'],
-                            'slug' => $item['slug'],
-                        ]),
-                        default => locale_route('tours.show', ['country' => $item['countrySlug'], 'slug' => $item['slug']]),
-                    };
+                $href = $hrefFor($item);
             @endphp
             <div class="{{ $itemClass }}" data-listing-item>
                 @if ($kind === 'service')
@@ -124,17 +101,7 @@
     <div class="site-stack" data-listing-container>
         @foreach ($items as $item)
             @php
-                $href = !empty($item['slugFull'])
-                    ? url('/' . ltrim($item['slugFull'], '/'))
-                    : match ($kind) {
-                        'cruise' => locale_route('cruises.show', ['type' => $item['typeSlug'], 'slug' => $item['slug']]),
-                        'service' => locale_route('services.show', [
-                            'cluster' => $item['cluster'],
-                            'category' => $item['categorySlug'],
-                            'slug' => $item['slug'],
-                        ]),
-                        default => locale_route('tours.show', ['country' => $item['countrySlug'], 'slug' => $item['slug']]),
-                    };
+                $href = $hrefFor($item);
                 $imagePriority = ! $animate && $loop->index < 2;
             @endphp
             <div class="{{ $itemClass }}" data-listing-item>

@@ -33,6 +33,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(SeoService::class);
         $this->app->singleton(StayTaxonomyService::class);
         $this->app->singleton(MediaService::class);
+        $this->app->scoped(\App\Services\PageSeo::class);
+        $this->app->scoped(\App\Services\InternalLinkResolver::class);
+        $this->app->scoped(\App\Services\NavigationMenuService::class);
+        $this->app->scoped(\App\Services\HtmlCacheService::class);
 
         // Avoid touch() Utime failures when PHP-FPM is not owner of compiled views (WSL).
         $this->app->singleton('blade.compiler', function ($app) {
@@ -60,6 +64,19 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
+        $hubs = \App\Support\HubRegistry::class;
+        $hubs::registerScope(Package::class, 'tours_hub', 'type', Package::TYPE_TOUR);
+        $hubs::registerScope(\App\Models\TourCategory::class, 'tours_hub');
+        $hubs::registerScope(Package::class, 'cruises_hub', 'type', Package::TYPE_CRUISE);
+        $hubs::registerScope(\App\Models\CruiseType::class, 'cruises_hub');
+        $hubs::registerScope(Article::class, 'guide_hub');
+        $hubs::registerScope(\App\Models\BlogCategory::class, 'guide_hub');
+        $hubs::registerScope(\App\Models\TeamMember::class, 'team_hub');
+        foreach ((array) config('services_catalog.hub_to_cluster', []) as $hub => $cluster) {
+            $hubs::registerScope(\App\Models\Service::class, (string) $hub, 'cluster', (string) $cluster);
+            $hubs::registerScope(\App\Models\ServiceCategory::class, (string) $hub, 'cluster', (string) $cluster);
+        }
+
         Relation::enforceMorphMap([
             'user' => User::class,
             'package' => Package::class,
@@ -76,5 +93,7 @@ class AppServiceProvider extends ServiceProvider
             'service_category' => ServiceCategory::class,
             'service' => Service::class,
         ]);
+
+        \App\Support\HtmlCacheInvalidator::register();
     }
 }

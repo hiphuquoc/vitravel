@@ -8,7 +8,7 @@
 
 | Việc | Owner | Ghi chú |
 |------|-------|---------|
-| Xác nhận `HtmlCacheService` hit rate | DevOps + BE | Log miss/hit; TTL hợp lý |
+| Xác nhận `HtmlCacheService` hit rate | DevOps + BE | Header `X-Html-Cache`; `HTML_CACHE_TTL` mặc định 86400s |
 | CDN cache HTML anonymous | DevOps | Bypass khi có session cookie |
 | PHP-FPM / OPcache / Redis cùng region | DevOps | Tránh cold start |
 | Warm URL quan trọng sau deploy | CI / cron | Sitemap stay hub + category + tour |
@@ -19,9 +19,11 @@
 Mẫu đã cập nhật: [`docs/deploy/nginx-site.conf.example`](../deploy/nginx-site.conf.example)
 
 ```nginx
-location ^~ /build/ {
+location ^~ /build/assets/ {
     expires 1y;
-    add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header Cache-Control "public, immutable";
+    access_log off;
+    try_files $uri =404;
 }
 ```
 

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Sitemap + robots — trước fallback, theo Host → ProjectContext (đa dự án)
-// Cây: /sitemap.xml → /sitemap/{lang}.xml → /sitemap/{lang}/{file}.xml
+// Cây: /sitemap.xml → /sitemap/{lang}/{file}.xml (/sitemap/{lang}.xml là index riêng từng ngôn ngữ)
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/sitemap/{language}.xml', [SitemapController::class, 'language'])

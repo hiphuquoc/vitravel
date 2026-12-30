@@ -5,9 +5,11 @@
 
 @section('content')
     <x-tour.detail :item="$cruise" type="cruise"
-        :breadcrumbs="[
+        :breadcrumbs="array_values(array_filter([
             ['label' => 'Du thuyền', 'url' => locale_route('cruises.hub')],
-            ['label' => $cruise['typeName'], 'url' => locale_route('cruises.index', $cruise['typeSlug'])],
+            filled($cruise['typeSlug'] ?? '')
+                ? ['label' => $cruise['typeName'] ?? '', 'url' => locale_route('cruises.index', $cruise['typeSlug'])]
+                : null,
             ['label' => $cruise['title']],
-        ]" />
+        ]))" />
 @endsection

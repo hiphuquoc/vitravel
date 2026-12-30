@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', seo_home_title())
-@section('meta_description', seo_default_description())
+@section('meta_description', filled(seo_home_slide()?->description) ? seo_home_slide()->description : seo_default_description())
 
 @section('content')
     @php
@@ -25,9 +25,12 @@
         <x-shared.company-intro :section="$companyIntro" />
     @endunless
 
-    {{-- ── Tour nổi bật — lazy IO, skeleton carousel đồng bộ card --}}
-    @php $featuredSection = $homeSec('featured_tours'); @endphp
-    @unless ($featuredSection['hidden'] ?? false)
+    {{-- ── Tour nổi bật ── --}}
+    @php
+        $featuredSection = $homeSec('featured_tours');
+        $featuredTours = ($featuredSection['hidden'] ?? false) ? [] : view_data()->featuredTours(12);
+    @endphp
+    @if ($featuredTours !== [])
         <section class="cv-auto section-band" aria-label="{{ $featuredSection['title'] ?? 'Tour được yêu cầu nhiều nhất' }}">
             <div class="container-site">
                 <x-shared.section-heading
@@ -36,17 +39,19 @@
                     :subtitle="$featuredSection['subtitle'] ?? null"
                 />
                 @include('partials.home-featured', [
-                    'endpoint' => route('api.listings.featured-tours'),
-                    'params' => ['limit' => 12],
+                    'items' => $featuredTours,
                     'kind' => 'tour',
                 ])
             </div>
         </section>
-    @endunless
+    @endif
 
     {{-- ── Du thuyền nổi bật ── --}}
-    @php $cruisesSection = $homeSec('featured_cruises'); @endphp
-    @unless ($cruisesSection['hidden'] ?? false)
+    @php
+        $cruisesSection = $homeSec('featured_cruises');
+        $featuredCruises = ($cruisesSection['hidden'] ?? false) ? [] : view_data()->featuredCruises(12);
+    @endphp
+    @if ($featuredCruises !== [])
         <section class="cv-auto section-band" aria-label="{{ $cruisesSection['title'] ?? 'Du thuyền nổi bật' }}">
             <div class="container-site">
                 <x-shared.section-heading
@@ -55,20 +60,19 @@
                     :subtitle="$cruisesSection['subtitle'] ?? null"
                 />
                 @include('partials.home-featured', [
-                    'endpoint' => route('api.listings.featured-cruises'),
-                    'params' => ['limit' => 12],
+                    'items' => $featuredCruises,
                     'kind' => 'cruise',
                 ])
             </div>
         </section>
-    @endunless
+    @endif
 
     {{-- ── Vé tàu cao tốc / phà nổi bật ── --}}
     @php
         $trainsSection = $homeSec('featured_trains');
-        $transportCluster = view_data()->featuredTransportCluster();
+        $featuredTransport = ($trainsSection['hidden'] ?? false) ? [] : view_data()->featuredServices(view_data()->featuredTransportCluster(), 12);
     @endphp
-    @unless ($trainsSection['hidden'] ?? false)
+    @if ($featuredTransport !== [])
         <section class="cv-auto section-band" aria-label="{{ $trainsSection['title'] ?? 'Vé tàu cao tốc' }}">
             <div class="container-site">
                 <x-shared.section-heading
@@ -77,20 +81,21 @@
                     :subtitle="$trainsSection['subtitle'] ?? null"
                 />
                 @include('partials.home-featured', [
-                    'endpoint' => route('api.listings.featured-services'),
-                    'params' => ['cluster' => $transportCluster, 'limit' => 12],
+                    'items' => $featuredTransport,
                     'kind' => 'service',
                 ])
             </div>
         </section>
-    @endunless
+    @endif
 
-    {{-- ── Dịch vụ bổ trợ: AJAX deferred hoặc hub links ── --}}
+    {{-- ── Dịch vụ bổ trợ: card curated hoặc hub links ── --}}
     @php
         $supportSection = $homeSec('support_services');
-        $hasSupportFeatured = view_data()->hasFeaturedSupportServices();
+        $featuredSupport = ($supportSection['hidden'] ?? false) ? [] : view_data()->featuredSupportServices(12);
+        $hasSupportFeatured = $featuredSupport !== [];
         $homeSoloClusters = collect(view_data()->serviceClusters())
-            ->filter(fn ($c) => in_array($c['code'] ?? '', ['stay', 'experience', 'other'], true))
+            ->filter(fn ($c) => in_array($c['code'] ?? '', ['stay', 'experience', 'other'], true)
+                && ! in_array($c['hub_key'] ?? '', \App\Services\PageSeo::emptyHubs(), true))
             ->values()
             ->all();
         $soloBlurbs = [
@@ -109,8 +114,7 @@
                         :subtitle="$supportSection['subtitle'] ?? null"
                     />
                     @include('partials.home-featured', [
-                        'endpoint' => route('api.listings.featured-support'),
-                        'params' => ['limit' => 12],
+                        'items' => $featuredSupport,
                         'kind' => 'service',
                     ])
                 </div>
@@ -143,7 +147,7 @@
 
     {{-- ── Điểm đến yêu thích ── --}}
     @php $destinationsSection = $homeSec('destinations'); @endphp
-    @unless ($destinationsSection['hidden'] ?? false)
+    @unless (($destinationsSection['hidden'] ?? false) || ! hub_enabled('tours_hub'))
         <x-home.destinations :countries="$countries" :section="$destinationsSection" />
     @endunless
 
@@ -159,7 +163,7 @@
         $reviewPlatformsSection = $homeSec('review_platforms');
         $testimonialsSection = $homeSec('testimonials');
     @endphp
-    @unless ($teamSection['hidden'] ?? false)
+    @unless (($teamSection['hidden'] ?? false) || ! hub_enabled('team_hub'))
         <x-shared.team-grid :team="view_data()->teamForHome()" :section="$teamSection" />
     @endunless
     @unless ($reviewPlatformsSection['hidden'] ?? false)

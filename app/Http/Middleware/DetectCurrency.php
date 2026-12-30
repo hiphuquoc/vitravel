@@ -51,7 +51,8 @@ class DetectCurrency
         /** @var Response $response */
         $response = $next($request);
 
-        if ($shouldPersistCookie || empty($request->cookie($cookieKey))) {
+        // Chỉ lưu lựa chọn chủ động để tiền tệ mặc định vẫn đi theo ngôn ngữ.
+        if ($shouldPersistCookie) {
             $minutes = (int) config('currency.cookie.ttl_days', 365) * 24 * 60;
             $sameSite = (string) config('currency.cookie.same_site', 'lax');
             $secure = config('currency.cookie.secure', null);

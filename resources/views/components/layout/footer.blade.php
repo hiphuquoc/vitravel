@@ -75,7 +75,7 @@
                         <ul class="footer-nav__list">
                             @foreach ($col['links'] as $link)
                                 <li>
-                                    <a href="{{ locale_route($link['route'][0], $link['route'][1] ?? []) }}"
+                                    <a href="{{ $link['url'] }}"
                                         class="footer-nav__link">{{ $link['label'] }}</a>
                                 </li>
                             @endforeach
@@ -85,13 +85,15 @@
             </div>
 
             {{-- Hàng link SEO rời --}}
+            @if ($seoLinks !== [])
             <nav class="footer-seo" aria-label="Liên kết nhanh">
                 <p class="footer-seo__inner">
                     @foreach ($seoLinks as $link)
-                        <a href="{{ locale_route($link['route'][0], $link['route'][1] ?? []) }}">{{ $link['label'] }}</a>@if (!$loop->last)<span class="footer-seo__sep">|</span>@endif
+                        <a href="{{ $link['url'] }}">{{ $link['label'] }}</a>@if (!$loop->last)<span class="footer-seo__sep">|</span>@endif
                     @endforeach
                 </p>
             </nav>
+            @endif
 
             <div class="footer-bottom">
                 <p class="footer-copyright">{{ $contact['footer_copyright'] }}</p>

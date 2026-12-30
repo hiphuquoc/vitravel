@@ -119,6 +119,8 @@ UI form bảng giá nằm repo **`admin.vitravel.dev`** (chưa có trong Laravel
 
 Blade: `x-shared.detail-price-table` — tab **Bảng giá** ngay sau Tổng quan trên tour/cruise/service detail. Desktop bảng + sticky cột tuỳ chọn; ≤768 mỗi hàng thành card. Typography token (`--fs-detail-title`, `--fs-item-title`, `--fs-meta`); giá Fraunces primary, ô ưu đãi accent. Chip giai đoạn radius 10px (không pill).
 
+Tiền tệ hiển thị do `DetectCurrency` xác định theo thứ tự `?currency=`, cookie `app_currency`, tiền tệ mặc định của locale. Cookie chỉ được lưu khi người dùng chủ động chọn tiền tệ, nên tiền tệ mặc định tự đổi theo ngôn ngữ đang xem.
+
 ## 6. Mở rộng sau
 
 - Checkout: gọi `quote()` + snapshot `lines` vào booking (không đọc lại rate lúc thanh toán nếu giá đã lock).

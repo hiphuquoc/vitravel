@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
  * DetectLocale — URL prefix là nguồn sự thật (Hitour).
  *
  * Ưu tiên:
- *  1. ?locale= / ?lang= (AJAX / listing API)
+ *  1. ?locale= / ?lang= (chỉ api/* — AJAX / listing API)
  *  2. Route {locale} hoặc segment(1) nếu là ngôn ngữ không-default
  *  3. Không có prefix trên URL public → locale mặc định (vi), đồng bộ session
  *     (tránh kẹt session=en khi đã chuyển về /… không prefix)
@@ -24,7 +24,8 @@ class DetectLocale
         $defaultCode = (string) config('language.default_code', Language::defaultCode());
 
         $queryLocale = $request->query('locale') ?? $request->query('lang');
-        if (is_string($queryLocale) && $queryLocale !== '') {
+        // Chỉ endpoint AJAX nhận locale qua query; trang HTML luôn theo prefix URL.
+        if ($request->is('api/*') && is_string($queryLocale) && $queryLocale !== '') {
             if ($this->isKnownLocale($queryLocale)) {
                 $langFromQuery = Language::byCode($queryLocale);
                 $code = $langFromQuery?->code ?: $queryLocale;

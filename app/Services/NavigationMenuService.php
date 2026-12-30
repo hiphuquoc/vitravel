@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Language;
 use App\Models\NavigationItem;
 use App\Models\NavigationItemTranslation;
+use App\Support\HubRegistry;
 use App\Support\LocaleContent;
 use App\Support\ProjectContext;
 use App\Support\ProjectSeed;
@@ -20,7 +21,7 @@ final class NavigationMenuService
 
     public function isCustomized(): bool
     {
-        if (! Schema::hasTable('navigation_items')) {
+        if (! \App\Support\SchemaMemo::hasTable('navigation_items')) {
             return false;
         }
 
@@ -35,10 +36,26 @@ final class NavigationMenuService
         $locale = $locale ?: app()->getLocale();
         $all = $this->resolvedItems($locale);
 
+        $disabled = HubRegistry::disabled();
+
         return array_values(array_filter(
             $all,
-            static fn (array $row): bool => ($row['zone'] ?? '') === $zone && ($row['is_active'] ?? true),
+            static fn (array $row): bool => ($row['zone'] ?? '') === $zone && ($row['is_active'] ?? true)
+                && ($disabled === [] || ! in_array(self::hubKeyForItem($row), $disabled, true)),
         ));
+    }
+
+    /** Hub mà mục menu đại diện. */
+    public static function hubKeyForItem(array $item): ?string
+    {
+        return match ((string) ($item['kind'] ?? '')) {
+            NavigationItem::KIND_TOURS_MENU => 'tours_hub',
+            NavigationItem::KIND_CRUISE_MENU => 'cruises_hub',
+            NavigationItem::KIND_BLOG_MENU => 'guide_hub',
+            NavigationItem::KIND_SERVICE_CLUSTER => HubRegistry::hubForCluster((string) ($item['reference'] ?? '')),
+            NavigationItem::KIND_ROUTE_LINK => ($item['reference'] ?? '') === 'team' ? 'team_hub' : null,
+            default => null,
+        };
     }
 
     /**
@@ -55,39 +72,44 @@ final class NavigationMenuService
     /**
      * @return list<array<string, mixed>>
      */
-    public function serviceClusters(?string $locale = null): array
+    public function serviceClusters(?string $locale = null, bool $includeDisabled = false): array
     {
         $locale = $locale ?: app()->getLocale();
+        $menu = [];
+        foreach ($this->resolvedItems($locale) as $row) {
+            if (($row['zone'] ?? '') === NavigationItem::ZONE_MAIN && ($row['kind'] ?? '') === NavigationItem::KIND_SERVICE_CLUSTER) {
+                $menu[HubRegistry::normalizeCluster((string) ($row['reference'] ?? ''))] ??= $row;
+            }
+        }
+        $seed = [];
+        foreach ((array) ProjectSeed::get('service_clusters', []) as $row) {
+            if (is_array($row) && filled($row['code'] ?? null)) {
+                $seed[HubRegistry::normalizeCluster((string) $row['code'])] ??= $row;
+            }
+        }
+
         $out = [];
-
-        foreach ($this->itemsForZone(NavigationItem::ZONE_MAIN, $locale) as $row) {
-            if (($row['kind'] ?? '') !== NavigationItem::KIND_SERVICE_CLUSTER) {
+        foreach (config('services_catalog.clusters', []) as $code => $cfg) {
+            $enabled = HubRegistry::isEnabled((string) $cfg['hub_key']);
+            if (! $enabled && ! $includeDisabled) {
                 continue;
             }
-
-            $code = (string) ($row['reference'] ?? '');
-            if ($code === '') {
-                continue;
-            }
-
-            $catalog = config('services_catalog.clusters.'.$code, []);
+            $row = $menu[$code] ?? [];
+            $s = $seed[$code] ?? [];
+            $nav = (string) ($row['label'] ?? '') ?: $this->pickLocalized($s['nav_label'] ?? null, $locale, (string) $cfg['nav_label']);
+            $label = (string) ($row['meta'] ?? '') ?: $this->pickLocalized($s['label'] ?? null, $locale, (string) $cfg['label']);
             $out[] = [
-                'code' => $code,
-                'nav_label' => (string) ($row['label'] ?? $code),
-                'label' => (string) ($row['meta'] ?? ($catalog['label'] ?? $code)),
+                'code' => (string) $code,
+                'nav_label' => $nav,
+                'label' => $label,
                 'lead_label' => (string) ($row['lead_label'] ?? ''),
-                'icon' => (string) ($catalog['icon'] ?? 'sparkles'),
-                'hub_key' => (string) ($catalog['hub_key'] ?? ''),
-                'sort' => (int) ($row['sort'] ?? 0),
-                'show_in_main_bar' => true,
+                'icon' => (string) ($s['icon'] ?? $cfg['icon']),
+                'hub_key' => (string) $cfg['hub_key'],
+                'sort' => (int) $cfg['sort'],
+                'show_in_main_bar' => $row !== [] && ($row['is_active'] ?? true),
+                'enabled' => $enabled,
             ];
         }
-
-        if ($out === []) {
-            return $this->legacyServiceClusters($locale);
-        }
-
-        usort($out, static fn (array $a, array $b): int => ($a['sort'] ?? 0) <=> ($b['sort'] ?? 0));
 
         return $out;
     }
@@ -331,8 +353,9 @@ final class NavigationMenuService
     /** @return list<array<string, mixed>> */
     private function resolvedItems(string $locale): array
     {
-        if ($this->resolvedCache !== null && isset($this->resolvedCache[$locale])) {
-            return $this->resolvedCache[$locale];
+        $memoKey = ProjectContext::id().':'.$locale;
+        if ($this->resolvedCache !== null && isset($this->resolvedCache[$memoKey])) {
+            return $this->resolvedCache[$memoKey];
         }
 
         if ($this->isCustomized()) {
@@ -348,7 +371,7 @@ final class NavigationMenuService
         }
 
         $this->resolvedCache ??= [];
-        $this->resolvedCache[$locale] = $items;
+        $this->resolvedCache[$memoKey] = $items;
 
         return $items;
     }
@@ -437,43 +460,6 @@ final class NavigationMenuService
         }
 
         return null;
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function legacyServiceClusters(string $locale): array
-    {
-        $seed = ProjectSeed::get('service_clusters', []);
-        if (! is_array($seed) || $seed === []) {
-            $out = [];
-            foreach (config('services_catalog.clusters', []) as $code => $cfg) {
-                $out[] = [
-                    'code' => $code,
-                    'nav_label' => $cfg['nav_label'] ?? $code,
-                    'label' => $cfg['label'] ?? $code,
-                    'lead_label' => '',
-                    'icon' => $cfg['icon'] ?? 'sparkles',
-                    'hub_key' => $cfg['hub_key'] ?? null,
-                    'sort' => $cfg['sort'] ?? 0,
-                    'show_in_main_bar' => true,
-                ];
-            }
-            usort($out, static fn ($a, $b) => ($a['sort'] ?? 0) <=> ($b['sort'] ?? 0));
-
-            return $out;
-        }
-
-        return array_values(array_map(function (array $row) use ($locale): array {
-            return [
-                'code' => (string) ($row['code'] ?? ''),
-                'nav_label' => $this->pickLocalized($row['nav_label'] ?? null, $locale, (string) ($row['code'] ?? '')),
-                'label' => $this->pickLocalized($row['label'] ?? null, $locale),
-                'lead_label' => '',
-                'icon' => (string) ($row['icon'] ?? 'sparkles'),
-                'hub_key' => (string) ($row['hub_key'] ?? ''),
-                'sort' => (int) ($row['sort'] ?? 0),
-                'show_in_main_bar' => true,
-            ];
-        }, $seed));
     }
 
     private function mapAdminItem(NavigationItem $item, string $locale): array

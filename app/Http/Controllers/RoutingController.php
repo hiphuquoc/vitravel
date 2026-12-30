@@ -6,15 +6,19 @@ use App\Models\Article;
 use App\Models\BlogCategory;
 use App\Models\Country;
 use App\Models\CruiseType;
-use App\Models\Language;
 use App\Models\Package;
 use App\Models\SeoEntry;
+use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\StaticPage;
 use App\Models\TeamMember;
+use App\Models\TourCategory;
+use App\Services\PageSeo;
 use App\Services\SeoService;
 use App\Services\ViewDataService;
+use App\Support\HubRegistry;
 use App\Support\UrlPath;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -30,12 +34,25 @@ class RoutingController extends Controller
         }
 
         $path = implode('/', $segments);
+        // File tĩnh không tồn tại: trả 404 ngay, không tra DB.
+        if (preg_match('/\.(php|js|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|txt|xml|json|env|zip|sql|bak|ya?ml|ini|log|asp|aspx)$/i', $path)) {
+            abort(404);
+        }
+
         $publishedOnly = ! ($request->boolean('preview') && app()->environment('local'));
         $entry = app(SeoService::class)->findBySlugFull($path, $locale, $publishedOnly);
 
         if ($entry) {
             return $this->dispatch($entry, $locale);
         }
+
+        // URL seed cũ (/tours, /diem-den/…), slug bài thiếu tiền tố hub hoặc lệch segment cha.
+        $alias = app(\App\Services\InternalLinkResolver::class)->aliasFor($path, $locale);
+        if ($alias !== null) {
+            return redirect($alias, 301);
+        }
+
+        page_seo()->markFallbackRoute();
 
         // Cẩm nang: /{hub}/{country|category} và /{hub}/{…}/{article-slug} khi chưa có / lệch slug_full
         $fallback = $this->dispatchGuidePathFallback($segments, $locale);
@@ -71,6 +88,31 @@ class RoutingController extends Controller
             ? $entry->getRelation('translation')
             : $entry->translation($locale);
 
+        $hub = HubRegistry::hubForType(
+            (string) ($entry->type ?: $entry->reference_type),
+            $ref instanceof Service || $ref instanceof ServiceCategory ? (string) $ref->cluster : null,
+        );
+        if ($hub !== null && ! HubRegistry::isEnabled($hub)) {
+            abort(404);
+        }
+
+        // URL khớp bản dịch ngôn ngữ khác trong khi locale hiện tại có URL riêng → về URL chuẩn.
+        $exact = $entry->translationExact($locale);
+        if ($seoTrans && $exact && $exact->id !== $seoTrans->id && PageSeo::isLiveTranslation($exact)
+            && ltrim((string) $exact->slug_full, '/') !== ltrim((string) $seoTrans->slug_full, '/')) {
+            return redirect(seo_url((string) $exact->slug_full, $locale), 301);
+        }
+
+        if ($ref instanceof Model && ! $this->isPublished($ref)) {
+            abort(404);
+        }
+        // Nội dung gốc đã bị xóa: không dựng trang rỗng từ bản ghi SEO còn sót.
+        if ($ref === null && $entry->reference_id && ! config('seo.types.'.$entry->type.'.hub')) {
+            abort(404);
+        }
+
+        page_seo()->bindEntry($entry, $seoTrans);
+
         // Một số bản ghi seed cũ để trống `type` — fallback reference_type (morph map)
         $type = filled($entry->type) ? (string) $entry->type : (string) ($entry->reference_type ?? '');
 
@@ -94,12 +136,29 @@ class RoutingController extends Controller
             'static_page' => $this->dispatchStaticPage($ref),
             'team_hub' => app(PageController::class)->team(),
             'team_member' => $this->dispatchTeamMember($ref),
-            'trains_hub', 'ferries_hub', 'flights_hub', 'stays_hub', 'experiences_hub', 'extras_hub'
+            'trains_hub', 'flights_hub', 'stays_hub', 'experiences_hub', 'extras_hub'
                 => $this->dispatchServiceHub($type),
             'service_category' => $this->dispatchServiceCategory($entry, $ref, $locale, $seoTrans?->slug),
             'service' => $this->dispatchService($entry, $ref, $locale, $seoTrans?->slug),
             default => abort(404),
         };
+    }
+
+    protected function isPublished(Model $ref): bool
+    {
+        if ($ref instanceof StaticPage) {
+            return true;
+        }
+        $attrs = $ref->getAttributes();
+        if (array_key_exists('is_active', $attrs)) {
+            return (bool) $attrs['is_active'];
+        }
+        if (array_key_exists('status', $attrs)) {
+            return $attrs['status'] === 'published'
+                || (request()->boolean('preview') && app()->environment('local'));
+        }
+
+        return true;
     }
 
     protected function dispatchServiceHub(string $seoType): Response
@@ -125,7 +184,7 @@ class RoutingController extends Controller
 
     protected function dispatchService(SeoEntry $entry, mixed $ref, string $locale, ?string $serviceSlug): Response
     {
-        $service = $ref instanceof \App\Models\Service ? $ref : null;
+        $service = $ref instanceof Service ? $ref : null;
 
         $slug = $serviceSlug
             ?: $service?->seoEntry?->translation($locale)?->slug
@@ -136,20 +195,8 @@ class RoutingController extends Controller
         $cat = $service?->category;
         $parentEntry = $entry->parent;
         $parentType = (string) ($parentEntry?->type ?? '');
-        $hubTypes = array_keys(config('services_catalog.hub_to_cluster', []));
-        $directUnderHub = in_array($parentType, $hubTypes, true);
 
-        $categorySlug = $cat?->slug
-            ?? ($directUnderHub ? null : ($parentEntry?->translation($locale)?->slug
-                ?? $parentEntry?->translations()->first()?->slug
-                ?? null));
-
-        // Dịch vụ gắn trực tiếp hub: dùng slug hub làm segment giữa (URL 2 tầng).
-        if ($categorySlug === null && $directUnderHub) {
-            $categorySlug = $parentEntry?->translation($locale)?->slug
-                ?? $parentEntry?->translations()->first()?->slug
-                ?? '';
-        }
+        $categorySlug = (string) ($cat?->slug ?? $parentEntry?->translation($locale)?->slug ?? '');
 
         if (! $cluster) {
             $cluster = config("services_catalog.hub_to_cluster.{$parentType}")
@@ -166,53 +213,84 @@ class RoutingController extends Controller
     }
 
     /**
+     * Phần path sau hub, hoặc null nếu path không thuộc hub.
+     *
+     * @param  list<string>  $segments
+     * @return list<string>|null
+     */
+    protected function restAfterHub(string $hubKey, array $segments, string $locale): ?array
+    {
+        if (! HubRegistry::isEnabled($hubKey)) {
+            return null;
+        }
+        $hubFull = trim(app(SeoService::class)->hubSlugFullPath($hubKey, $locale), '/');
+        if ($hubFull === '') {
+            return null;
+        }
+        $hubSegments = explode('/', $hubFull);
+        $hubCount = count($hubSegments);
+        if (array_slice($segments, 0, $hubCount) !== $hubSegments) {
+            return null;
+        }
+
+        return array_slice($segments, $hubCount);
+    }
+
+    /** 301 về slug_full đã lưu nếu entity có URL chuẩn khác URL đang gọi. */
+    protected function redirectToStored(?string $slugFull, string $locale): ?Response
+    {
+        $slugFull = ltrim((string) $slugFull, '/');
+        if ($slugFull === '' || str_starts_with($slugFull, '__')) {
+            return null;
+        }
+        $target = seo_url($slugFull, $locale);
+        if (trim($target, '/') === trim(rawurldecode(request()->path()), '/')) {
+            return null;
+        }
+
+        return redirect($target, 301);
+    }
+
+    /**
      * Soft-route listing tour theo country khi locale chưa có SEO row.
      *
      * @param  list<string>  $segments
      */
     protected function dispatchTourPathFallback(array $segments, string $locale): ?Response
     {
-        if ($segments === []) {
+        $rest = $this->restAfterHub('tours_hub', $segments, $locale);
+        if ($rest === null || count($rest) > 2) {
             return null;
         }
 
-        $seo = app(SeoService::class);
-        $hubFull = '';
-        foreach (\App\Models\Language::contentLocaleChain($locale) as $code) {
-            $hubFull = trim($seo->hubSlugFullPath('tours_hub', $code), '/');
-            if ($hubFull !== '') {
-                break;
-            }
-        }
-
-        if ($hubFull === '') {
-            $hubFull = 'tours';
-        }
-
-        $hubSegments = explode('/', $hubFull);
-        $hubCount = count($hubSegments);
-        if ($hubCount === 0 || array_slice($segments, 0, $hubCount) !== $hubSegments) {
-            return null;
-        }
-
-        $rest = array_slice($segments, $hubCount);
         if ($rest === []) {
             return app(TourController::class)->hub();
         }
 
+        $data = app(ViewDataService::class);
         if (count($rest) === 1) {
-            return app(TourController::class)->index($rest[0]);
+            if ($category = $data->tourCategory('', $rest[0])) {
+                return $this->redirectToStored($category['slugFull'] ?? null, $locale)
+                    ?? app(TourController::class)->category('', $rest[0]);
+            }
+            $country = $data->country($rest[0]);
+
+            return $this->redirectToStored($country['slugFull'] ?? null, $locale)
+                ?? app(TourController::class)->index($rest[0]);
         }
 
         // Ưu tiên chủ đề tour nếu slug khớp TourCategory; không thì package detail.
-        $countrySlug = $rest[0];
-        $leaf = $rest[1];
-        $category = app(\App\Services\ViewDataService::class)->tourCategory($countrySlug, $leaf);
+        [$countrySlug, $leaf] = $rest;
+        $category = $data->tourCategory($countrySlug, $leaf);
         if ($category) {
-            return app(TourController::class)->category($countrySlug, $leaf);
+            return $this->redirectToStored($category['slugFull'] ?? null, $locale)
+                ?? app(TourController::class)->category($countrySlug, $leaf);
         }
 
-        return app(TourController::class)->show($countrySlug, $leaf);
+        $tour = $data->tour($leaf);
+
+        return $this->redirectToStored($tour['slugFull'] ?? null, $locale)
+            ?? app(TourController::class)->show($countrySlug, $leaf);
     }
 
     /**
@@ -222,87 +300,67 @@ class RoutingController extends Controller
      */
     protected function dispatchCruisePathFallback(array $segments, string $locale): ?Response
     {
-        if ($segments === []) {
+        $rest = $this->restAfterHub('cruises_hub', $segments, $locale);
+        if ($rest === null || count($rest) > 2) {
             return null;
         }
 
-        $seo = app(SeoService::class);
-        $hubFull = '';
-        foreach (\App\Models\Language::contentLocaleChain($locale) as $code) {
-            $hubFull = trim($seo->hubSlugFullPath('cruises_hub', $code), '/');
-            if ($hubFull !== '') {
-                break;
-            }
-        }
-
-        if ($hubFull === '') {
-            $hubFull = 'cruises';
-        }
-
-        $hubSegments = explode('/', $hubFull);
-        $hubCount = count($hubSegments);
-        if ($hubCount === 0 || array_slice($segments, 0, $hubCount) !== $hubSegments) {
-            return null;
-        }
-
-        $rest = array_slice($segments, $hubCount);
         if ($rest === []) {
             return app(CruiseController::class)->hub();
         }
 
+        $data = app(ViewDataService::class);
         if (count($rest) === 1) {
-            return app(CruiseController::class)->index($rest[0]);
+            $type = $data->cruiseType($rest[0]);
+
+            return $this->redirectToStored($type['slugFull'] ?? null, $locale)
+                ?? app(CruiseController::class)->index($rest[0]);
         }
 
-        return app(CruiseController::class)->show($rest[0], $rest[1]);
+        $cruise = $data->cruise($rest[1]);
+
+        return $this->redirectToStored($cruise['slugFull'] ?? null, $locale)
+            ?? app(CruiseController::class)->show($rest[0], $rest[1]);
     }
 
     /**
-     * Soft-route dịch vụ (train/ferry/flight/stay/experience/other) khi slug_full chưa khớp SEO row.
+     * Soft-route dịch vụ (train/flight/stay/experience/other) khi slug_full chưa khớp SEO row.
      *
      * @param  list<string>  $segments
      */
     protected function dispatchServicePathFallback(array $segments, string $locale): ?Response
     {
-        if (count($segments) < 2) {
-            return null;
-        }
-
-        $seo = app(SeoService::class);
         $data = app(ViewDataService::class);
 
         foreach (config('services_catalog.hub_to_cluster', []) as $hubType => $cluster) {
-            $hubFull = '';
-            foreach (Language::contentLocaleChain($locale) as $code) {
-                $hubFull = trim($seo->hubSlugFullPath($hubType, $code), '/');
-                if ($hubFull !== '') {
-                    break;
-                }
-            }
-            if ($hubFull === '') {
+            $rest = $this->restAfterHub($hubType, $segments, $locale);
+            if ($rest === null || count($rest) > 2) {
                 continue;
             }
 
-            $hubSegments = explode('/', $hubFull);
-            $hubCount = count($hubSegments);
-            if ($hubCount === 0 || array_slice($segments, 0, $hubCount) !== $hubSegments) {
-                continue;
-            }
-
-            $rest = array_slice($segments, $hubCount);
             if ($rest === []) {
                 return app(ServiceController::class)->hub($cluster);
             }
 
             if (count($rest) === 1) {
-                return app(ServiceController::class)->index($cluster, $rest[0]);
+                $cat = $data->serviceCategory($cluster, $rest[0]);
+                if ($cat) {
+                    return $this->redirectToStored($cat['slugFull'] ?? null, $locale)
+                        ?? app(ServiceController::class)->index($cluster, $rest[0]);
+                }
+                $service = $data->service($rest[0], $cluster);
+
+                return $service ? $this->redirectToStored($service['slugFull'] ?? null, $locale) : null;
             }
 
-            $leaf = (string) end($rest);
-            $middle = (string) $rest[count($rest) - 2];
+            [$middle, $leaf] = $rest;
             $service = $data->service($leaf, $cluster);
             if (! $service) {
                 continue;
+            }
+
+            if ($redirect = $this->redirectToStored($service['slugFull'] ?? null, $locale)) {
+                return $redirect;
             }
 
             $expectedCategory = (string) ($service['categorySlug'] ?? '');
@@ -324,68 +382,45 @@ class RoutingController extends Controller
      */
     protected function dispatchGuidePathFallback(array $segments, string $locale): ?Response
     {
-        $seo = app(SeoService::class);
-        $hubFull = '';
-        foreach (\App\Models\Language::contentLocaleChain($locale) as $code) {
-            $hubFull = trim($seo->hubSlugFullPath('guide_hub', $code), '/');
-            if ($hubFull !== '') {
-                break;
-            }
-        }
-        if ($hubFull === '') {
+        $rest = $this->restAfterHub('guide_hub', $segments, $locale);
+        if ($rest === null || count($rest) > 2) {
             return null;
         }
 
-        $hubSegments = explode('/', $hubFull);
-        $hubCount = count($hubSegments);
-        if ($hubCount === 0 || array_slice($segments, 0, $hubCount) !== $hubSegments) {
-            return null;
-        }
-
-        $rest = array_slice($segments, $hubCount);
         if ($rest === []) {
+            return app(GuideController::class)->index();
+        }
+
+        $data = app(ViewDataService::class);
+        if (count($rest) === 1) {
+            $category = $data->blogCategoryBySlug($rest[0]);
+
+            // /hub/{country|blog_category-slug} — GuideController tự resolve
+            return $this->redirectToStored($category['slugFull'] ?? null, $locale)
+                ?? app(GuideController::class)->country($rest[0]);
+        }
+
+        [$middle, $articleSlug] = $rest;
+        $article = $data->article($articleSlug);
+        if (! $article) {
             return null;
         }
 
-        if (count($rest) === 1) {
-            // /hub/{country|blog_category-slug} — GuideController tự resolve
-            return app(GuideController::class)->country($rest[0]);
-        }
-
-        if (count($rest) >= 2) {
-            $articleSlug = (string) end($rest);
-            $middle = (string) $rest[count($rest) - 2];
-
-            // Bài viết: tìm theo leaf slug (bỏ qua lệch country vs category ở giữa)
-            $ids = \App\Models\Language::contentLanguageIdChain($locale);
-            $article = $ids === [] ? null : Article::query()
-                ->whereHas('seoEntry.translations', function ($q) use ($articleSlug, $ids) {
-                    $q->where('slug', $articleSlug)
-                        ->where('status', 'published')
-                        ->whereIn('language_id', $ids);
-                })
-                ->first();
-
-            if ($article) {
-                return app(GuideController::class)->show($middle, $articleSlug);
-            }
-        }
-
-        return null;
+        return $this->redirectToStored($article['slugFull'] ?? null, $locale)
+            ?? app(GuideController::class)->show($middle, $articleSlug);
     }
 
     protected function dispatchTourCategory(SeoEntry $entry, mixed $ref, string $locale, ?string $fallbackSlug): Response
     {
-        $category = $ref instanceof \App\Models\TourCategory ? $ref : null;
+        $category = $ref instanceof TourCategory ? $ref : null;
         $categorySlug = $fallbackSlug
             ?: $category?->translation($locale)?->slug
             ?: abort(404);
 
         $country = $category?->country;
-        $countrySlug = $country?->seoEntry?->translation($locale)?->slug
+        $countrySlug = (string) ($country?->seoEntry?->translation($locale)?->slug
             ?? $country?->translation($locale)?->slug
-            ?? $entry->parent?->translation($locale)?->slug
-            ?? abort(404);
+            ?? '');
 
         return app(TourController::class)->category($countrySlug, $categorySlug);
     }
@@ -398,10 +433,9 @@ class RoutingController extends Controller
             ?: abort(404);
 
         $country = $package?->country;
-        $countrySlug = $country?->seoEntry?->translation($locale)?->slug
+        $countrySlug = (string) ($country?->seoEntry?->translation($locale)?->slug
             ?? $country?->translation($locale)?->slug
-            ?? $entry->parent?->translation($locale)?->slug
-            ?? abort(404);
+            ?? '');
 
         return app(TourController::class)->show($countrySlug, $packageSlug);
     }
@@ -413,12 +447,7 @@ class RoutingController extends Controller
             ?: $package?->translation($locale)?->slug
             ?: abort(404);
 
-        $type = $package?->cruiseType;
-        $typeSlug = $type?->slug
-            ?? $entry->parent?->translation($locale)?->slug
-            ?? abort(404);
-
-        return app(CruiseController::class)->show($typeSlug, $packageSlug);
+        return app(CruiseController::class)->show((string) ($package?->cruiseType?->slug ?? ''), $packageSlug);
     }
 
     protected function dispatchArticle(SeoEntry $entry, mixed $ref, string $locale, ?string $articleSlug): Response
@@ -428,9 +457,9 @@ class RoutingController extends Controller
             ?: $article?->translation($locale)?->slug
             ?: abort(404);
 
-        $parentCatSlug = $article?->blogCategory?->translation($locale)?->slug
+        $parentCatSlug = (string) ($article?->blogCategory?->translation($locale)?->slug
             ?? $entry->parent?->translation($locale)?->slug
-            ?? abort(404);
+            ?? '');
 
         return app(GuideController::class)->show($parentCatSlug, $articleSlug);
     }

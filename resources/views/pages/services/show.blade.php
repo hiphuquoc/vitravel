@@ -24,20 +24,24 @@
             :service="$service"
             :hub="$hub"
             :related="$related"
-            :breadcrumbs="[
+            :breadcrumbs="array_values(array_filter([
                 ['label' => $hub['navLabel'] ?? $hub['title'], 'url' => locale_route('services.hub', ['cluster' => $cluster])],
-                ['label' => $service['categoryName'] ?? '', 'url' => locale_route('services.index', ['cluster' => $cluster, 'category' => $service['categorySlug']])],
+                filled($service['categorySlug'] ?? '') && filled($service['categoryName'] ?? '')
+                    ? ['label' => $service['categoryName'], 'url' => locale_route('services.index', ['cluster' => $cluster, 'category' => $service['categorySlug']])]
+                    : null,
                 ['label' => $service['title']],
-            ]" />
+            ]))" />
     @else
         <x-service.detail
             :service="$service"
             :hub="$hub"
             :related="$related"
-            :breadcrumbs="[
+            :breadcrumbs="array_values(array_filter([
                 ['label' => $hub['navLabel'] ?? $hub['title'], 'url' => locale_route('services.hub', ['cluster' => $cluster])],
-                ['label' => $service['categoryName'] ?? '', 'url' => locale_route('services.index', ['cluster' => $cluster, 'category' => $service['categorySlug']])],
+                filled($service['categorySlug'] ?? '') && filled($service['categoryName'] ?? '')
+                    ? ['label' => $service['categoryName'], 'url' => locale_route('services.index', ['cluster' => $cluster, 'category' => $service['categorySlug']])]
+                    : null,
                 ['label' => $service['title']],
-            ]" />
+            ]))" />
     @endif
 @endsection

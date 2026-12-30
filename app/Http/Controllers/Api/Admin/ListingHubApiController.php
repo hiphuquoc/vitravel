@@ -9,7 +9,9 @@ use App\Models\Language;
 use App\Models\StaticPage;
 use App\Services\MediaService;
 use App\Support\ApiResponse;
+use App\Support\HubRegistry;
 use App\Support\ListingFields;
+use App\Support\ProjectContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +20,42 @@ use ReflectionMethod;
 
 class ListingHubApiController extends BladeListingHubController
 {
+    public function index(): JsonResponse
+    {
+        $project = ProjectContext::get();
+        abort_unless($project, 422, 'Chưa chọn dự án.');
+
+        return ApiResponse::success(array_map(
+            fn (array $hub): array => $hub + ['content_count' => HubRegistry::contentCount($hub['key'], (int) $project->id)],
+            HubRegistry::summary($project),
+        ));
+    }
+
+    public function status(Request $request, string $hubKey): JsonResponse
+    {
+        $hubKey = HubRegistry::normalizeHub($hubKey);
+        $this->callHubConfig($hubKey);
+        $project = ProjectContext::get();
+        abort_unless($project, 422, 'Chưa chọn dự án.');
+
+        try {
+            $request->validate(['enabled' => 'required|boolean']);
+        } catch (ValidationException $e) {
+            return ApiResponse::fromValidation($e);
+        }
+
+        HubRegistry::setEnabled($project, $hubKey, $request->boolean('enabled'));
+
+        return ApiResponse::success([
+            'hub_key' => $hubKey,
+            'enabled' => HubRegistry::isEnabled($hubKey, $project),
+            'hubs' => HubRegistry::summary($project),
+        ]);
+    }
+
     public function show(Request $request, string $hubKey): JsonResponse
     {
+        $hubKey = HubRegistry::normalizeHub($hubKey);
         $cfg = $this->callHubConfig($hubKey);
         $locale = $request->string('locale', 'vi')->toString();
         $hubSeo = $this->seoService()->ensureHub($hubKey, $locale);
@@ -47,6 +83,13 @@ class ListingHubApiController extends BladeListingHubController
         return ApiResponse::success([
             'hub_key' => $hubKey,
             'label' => $cfg['label'] ?? $cfg['default_title'] ?? $hubKey,
+            'enabled' => HubRegistry::isEnabled($hubKey),
+            'cluster' => HubRegistry::clusterForHub($hubKey),
+            'content_count' => ProjectContext::id() ? HubRegistry::contentCount($hubKey, (int) ProjectContext::id()) : 0,
+            'children' => array_map(
+                fn (string $type): string => (string) config("seo.types.{$type}.label", $type),
+                HubRegistry::BRANCHES[$hubKey] ?? [],
+            ),
             'languages' => Language::adminOptions(),
             'default_locale' => Language::defaultCode(),
             'title' => $t?->title,
@@ -69,6 +112,7 @@ class ListingHubApiController extends BladeListingHubController
 
     public function update(Request $request, string $hubKey): JsonResponse
     {
+        $hubKey = HubRegistry::normalizeHub($hubKey);
         $cfg = $this->callHubConfig($hubKey);
         $locale = $request->string('locale', 'vi')->toString();
 
@@ -120,7 +164,8 @@ class ListingHubApiController extends BladeListingHubController
                 ['title', 'body', 'seo_body'],
             );
 
-            $slug = $validated['seo_slug'] ?? $cfg['default_slug'];
+            // /doi-ngu là route cố định nên Hub Đội ngũ luôn giữ slug mặc định.
+            $slug = $hubKey === 'team_hub' ? $cfg['default_slug'] : ($validated['seo_slug'] ?? $cfg['default_slug']);
             $this->saveSeoTranslations(
                 $page,
                 [
@@ -158,8 +203,8 @@ class ListingHubApiController extends BladeListingHubController
                 'cruises_hub' => $this->seoService()->attachCruiseTypesToCruisesHub($locale),
                 'tours_hub' => $this->seoService()->attachCountriesToToursHub($locale),
                 'guide_hub' => $this->seoService()->attachBlogCategoriesToGuideHub($locale),
-                'trains_hub', 'ferries_hub', 'flights_hub', 'stays_hub', 'experiences_hub', 'extras_hub'
-                    => $this->seoService()->rebuildServicesSeoTree($locale),
+                'trains_hub', 'flights_hub', 'stays_hub', 'experiences_hub', 'extras_hub'
+                    => $this->seoService()->rebuildServicesSeoTree($locale, HubRegistry::clusterForHub($hubKey)),
                 default => null,
             };
         });

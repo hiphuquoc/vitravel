@@ -59,6 +59,80 @@ class ViewDataService
     /** @var array<string, array<string, mixed>>|null */
     protected ?array $homeSectionsMemo = null;
 
+    /** @var array<string, mixed> */
+    protected array $memo = [];
+
+    /** Ghi nhớ kết quả trong phạm vi một request (theo project + locale). */
+    protected function remember(string $key, \Closure $callback): mixed
+    {
+        // Worker/CLI chạy lâu: không giữ dữ liệu cũ giữa các job.
+        if (app()->runningInConsole()) {
+            return $callback();
+        }
+        $key = \App\Support\ProjectContext::id().':'.$this->locale().':'.$key;
+        if (! array_key_exists($key, $this->memo)) {
+            $this->memo[$key] = $callback();
+        }
+
+        return $this->memo[$key];
+    }
+
+    /** Cache liên request, tự hết hiệu lực khi nội dung project thay đổi. */
+    protected function rememberShared(string $key, \Closure $callback): mixed
+    {
+        return $this->remember($key, function () use ($key, $callback) {
+            $project = \App\Support\ProjectContext::get();
+            if (! $project || app()->runningInConsole()) {
+                return $callback();
+            }
+            $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
+            $origin = md5(\App\Support\ProjectHostResolver::currentBaseUrl().'|'.implode(',', \App\Support\HubRegistry::disabled($project)).'|'.(int) \App\Support\HubRegistry::publicScopeEnabled());
+
+            return \Illuminate\Support\Facades\Cache::remember(
+                "vd3:{$project->id}:{$this->locale()}:{$origin}:{$stamp}:{$key}",
+                600,
+                $callback,
+            );
+        });
+    }
+
+    /** Entity mà RoutingController đã resolve cho URL hiện tại. */
+    protected function routedReference(string $class, string $slug): ?Model
+    {
+        $entry = page_seo()->entry();
+        $ref = $entry?->reference;
+        if (! $ref instanceof $class) {
+            return null;
+        }
+        $trans = $entry->relationLoaded('translation') ? $entry->getRelation('translation') : null;
+
+        return $trans && (string) $trans->slug === $slug ? $ref : null;
+    }
+
+    /** Dữ liệu mẫu chỉ dùng khi project chưa có bất kỳ nội dung catalog nào. */
+    protected function sampleCatalog(callable $sample, mixed $empty = []): mixed
+    {
+        $hasCatalog = $this->remember('hasCatalog', fn () => SeoEntryTranslation::query()
+            ->where('status', 'published')
+            ->whereHas('seoEntry', fn ($q) => $q->whereIn('type', ['package_tour', 'package_cruise', 'service', 'article']))
+            ->exists());
+
+        return $hasCatalog || \App\Support\HubRegistry::disabled() !== [] ? $empty : $sample();
+    }
+
+    protected function liveSlugFull(?SeoEntryTranslation $t): ?string
+    {
+        return PageSeo::isLiveTranslation($t) ? (string) $t->slug_full : null;
+    }
+
+    /** @return array<string, \Closure> */
+    protected function coverOnly(string $prefix = ''): array
+    {
+        return [
+            $prefix.'mediaAttachments' => fn ($q) => $q->where('role', 'cover')->with('media'),
+        ];
+    }
+
     protected function locale(): string
     {
         return app()->getLocale();
@@ -79,15 +153,21 @@ class ViewDataService
     {
         $featured = HomeFeaturedCountry::query()
             ->orderBy('sort')
-            ->with(['country.translations', 'country.banner', 'country.packages' => fn ($q) => $q->published()->tours()])
+            ->with(['country.translations', 'country.banner', 'country.listingBanner', 'country.seoEntry.translations'])
             ->get();
 
         $mapped = $featured->isNotEmpty()
             ? $featured
-                ->map(fn (HomeFeaturedCountry $row) => $row->country ? $this->mapCountry($row->country) : null)
+                ->map(fn (HomeFeaturedCountry $row) => $row->country?->is_active ? $this->mapCountry($row->country) : null)
                 ->filter()
                 ->values()
             : collect($this->countries());
+
+        $empty = PageSeo::emptyCategories()['country'] ?? [];
+        if ($empty !== []) {
+            $filled = $mapped->reject(fn (array $c) => isset($empty[(int) ($c['id'] ?? 0)]));
+            $mapped = $filled->isNotEmpty() ? $filled : $mapped;
+        }
 
         // Hero luôn là quốc gia size=large (Việt Nam) — đưa lên đầu danh sách.
         return $mapped
@@ -98,41 +178,42 @@ class ViewDataService
 
     public function countries(): array
     {
-        if (! Country::query()->active()->exists()) {
-            return SampleData::countries();
-        }
+        return $this->remember('countries', function () {
+            $rows = Country::query()
+                ->active()
+                ->with(['translations', 'banner', 'listingBanner', 'seoEntry.translations'])
+                ->get();
+            if ($rows->isEmpty()) {
+                return $this->sampleCatalog(fn () => SampleData::countries());
+            }
 
-        return Country::query()
-            ->active()
-            ->with(['translations', 'banner', 'listingBanner', 'packages' => fn ($q) => $q->published()->tours()])
-            ->get()
-            ->map(fn (Country $country) => $this->mapCountry($country))
-            ->values()
-            ->all();
+            return $rows->map(fn (Country $country) => $this->mapCountry($country))->values()->all();
+        });
     }
 
     public function country(string $slug): ?array
     {
         $ids = $this->languageIdChain();
-        if ($ids === []) {
+        if ($ids === [] || $slug === '') {
             return null;
         }
 
-        $country = Country::query()
-            ->active()
-            ->with(['translations', 'banner', 'listingBanner'])
-            ->whereHas('translations', fn ($q) => $q->whereIn('language_id', $ids)->where('slug', $slug))
-            ->first();
-
-        if (! $country) {
-            $country = Country::withoutGlobalScope('project')
+        return $this->remember('country:'.$slug, function () use ($slug, $ids) {
+            $country = Country::query()
                 ->active()
-                ->with(['translations' => fn ($q) => $q->withoutGlobalScope('project'), 'banner', 'listingBanner'])
-                ->whereHas('translations', fn ($q) => $q->withoutGlobalScope('project')->whereIn('language_id', $ids)->where('slug', $slug))
+                ->with(['translations', 'banner', 'listingBanner', 'seoEntry.translations'])
+                ->where(function ($q) use ($ids, $slug) {
+                    $q->whereHas('translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $slug))
+                        ->orWhereHas('seoEntry.translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $slug));
+                })
                 ->first();
-        }
 
-        return $country ? $this->mapCountry($country) : SampleData::country($slug);
+            if ($country) {
+                return $this->mapCountry($country);
+            }
+
+            return Country::query()->active()->exists() ? null : $this->sampleCatalog(fn () => SampleData::country($slug), null);
+        });
     }
 
     /**
@@ -146,14 +227,10 @@ class ViewDataService
     {
         $navTypes = [TourCategory::TYPE_THEME, TourCategory::TYPE_DURATION];
 
-        if (! TourCategory::query()->where('is_active', true)->whereIn('type', $navTypes)->exists()) {
-            return [];
-        }
-
-        return TourCategory::query()
+        return $this->remember('tourThemes', fn () => TourCategory::query()
             ->where('is_active', true)
             ->whereIn('type', $navTypes)
-            ->with(['translations', 'country.translations'])
+            ->with(['translations', 'country.translations', 'seoEntry.translations'])
             ->withCount(['packages as tour_count' => fn ($q) => $q->published()->tours()])
             ->orderBy('sort')
             ->orderBy('id')
@@ -164,6 +241,7 @@ class ViewDataService
 
                 return [
                     'slug' => (string) ($translation?->slug ?? ''),
+                    'slugFull' => $this->liveSlugFull($category->seoEntry?->translation($this->locale())),
                     'name' => (string) ($translation?->name ?? ''),
                     'countrySlug' => (string) ($countryTrans?->slug ?? ''),
                     'tagline' => (string) ($translation?->description ?? ''),
@@ -172,9 +250,9 @@ class ViewDataService
                     'type' => (string) ($category->type ?? ''),
                 ];
             })
-            ->filter(fn (array $row) => $row['slug'] !== '' && $row['countrySlug'] !== '')
+            ->filter(fn (array $row) => $row['slug'] !== '' && ($row['countrySlug'] !== '' || $row['slugFull'] !== null))
             ->values()
-            ->all();
+            ->all());
     }
 
     public function travelStyles(): array
@@ -254,39 +332,45 @@ class ViewDataService
             return $this->toursMemo;
         }
 
-        if (! Package::query()->published()->tours()->exists()) {
-            return $this->toursMemo = SampleData::tours();
+        $rows = $this->packageListingQuery(Package::TYPE_TOUR)->get();
+        if ($rows->isEmpty()) {
+            return $this->toursMemo = $this->sampleCatalog(fn () => SampleData::tours());
         }
 
-        return $this->toursMemo = $this->packageQuery(Package::TYPE_TOUR)
-            ->get()
-            ->map(fn (Package $package) => $this->mapPackage($package))
+        return $this->toursMemo = $rows
+            ->map(fn (Package $package) => $this->mapPackage($package, false, false))
             ->values()
             ->all();
     }
 
     public function tour(string $slug): ?array
     {
-        if (! Package::query()->published()->tours()->exists()) {
-            return SampleData::tour($slug);
-        }
+        return $this->remember('tour:'.$slug, function () use ($slug) {
+            $package = $this->findPackageBySlug($slug, Package::TYPE_TOUR);
+            if ($package) {
+                return $this->mapPackage($package);
+            }
 
-        $package = $this->findPackageBySlug($slug, Package::TYPE_TOUR);
-
-        return $package ? $this->mapPackage($package) : null;
+            return Package::query()->published()->tours()->exists() ? null : $this->sampleCatalog(fn () => SampleData::tour($slug), null);
+        });
     }
 
     public function featuredTours(int $limit = 3): array
     {
         $limit = max(1, min(12, $limit));
+
+        return array_slice($this->remember('featuredTours', fn () => $this->loadFeaturedTours(12)), 0, $limit);
+    }
+
+    protected function loadFeaturedTours(int $limit): array
+    {
         $cardWith = [
             'package.translations',
             'package.country.translations',
             'package.countries.translations',
             'package.travelStyles',
-            'package.mediaAttachments.media',
             'package.seoEntry.translations',
-        ];
+        ] + $this->coverOnly('package.');
 
         $packages = HomeFeaturedTour::query()
             ->orderBy('sort')
@@ -303,7 +387,15 @@ class ViewDataService
                 ->all();
         }
 
-        return SampleData::featuredTours($limit);
+        return $this->sampleCatalog(
+            fn () => SampleData::featuredTours($limit),
+            null,
+        ) ?? $this->packageCardQuery(Package::TYPE_TOUR)
+            ->limit($limit)
+            ->get()
+            ->map(fn (Package $package) => $this->mapPackageCard($package, false))
+            ->values()
+            ->all();
     }
 
     public function featuredCruises(int $limit = 3): array
@@ -314,9 +406,8 @@ class ViewDataService
             'package.country.translations',
             'package.countries.translations',
             'package.travelStyles',
-            'package.mediaAttachments.media',
             'package.seoEntry.translations',
-        ];
+        ] + $this->coverOnly('package.');
 
         $packages = HomeFeaturedCruise::query()
             ->orderBy('sort')
@@ -333,7 +424,15 @@ class ViewDataService
                 ->all();
         }
 
-        return SampleData::featuredCruises($limit);
+        return $this->sampleCatalog(
+            fn () => SampleData::featuredCruises($limit),
+            null,
+        ) ?? $this->packageCardQuery(Package::TYPE_CRUISE)
+            ->limit($limit)
+            ->get()
+            ->map(fn (Package $package) => $this->mapPackageCard($package, true))
+            ->values()
+            ->all();
     }
 
     /**
@@ -354,8 +453,8 @@ class ViewDataService
         $with = [
             'translations', 'category', 'country.translations',
             'seoEntry.translations',
-            'mediaAttachments.media',
-        ];
+            'priceTable.periods.rates',
+        ] + $this->coverOnly();
 
         if (HomeFeaturedSchema::hasServices()) {
             $curated = HomeFeaturedService::query()
@@ -384,7 +483,7 @@ class ViewDataService
             ->with($with);
 
         if (! Service::query()->published()->forCluster($cluster)->exists()) {
-            return SampleData::featuredServices($cluster, $limit);
+            return $this->sampleCatalog(fn () => SampleData::featuredServices($cluster, $limit));
         }
 
         $featured = (clone $query)
@@ -444,8 +543,8 @@ class ViewDataService
         $with = [
             'translations', 'category', 'country.translations',
             'seoEntry.translations',
-            'mediaAttachments.media',
-        ];
+            'priceTable.periods.rates',
+        ] + $this->coverOnly();
 
         if (! HomeFeaturedSchema::hasServices()) {
             return [];
@@ -470,7 +569,7 @@ class ViewDataService
     public function toursByCountry(string $countrySlug): array
     {
         if (! Package::query()->published()->tours()->exists()) {
-            return SampleData::toursByCountry($countrySlug);
+            return $this->sampleCatalog(fn () => SampleData::toursByCountry($countrySlug));
         }
 
         $country = $this->findCountryBySlug($countrySlug);
@@ -478,33 +577,44 @@ class ViewDataService
             return [];
         }
 
-        return $this->packageQuery(Package::TYPE_TOUR)
+        return $this->packageListingQuery(Package::TYPE_TOUR)
             ->where(function ($q) use ($country) {
                 $q->where('country_id', $country->id)
                     ->orWhereHas('countries', fn ($c) => $c->where('countries.id', $country->id));
             })
             ->get()
-            ->map(fn (Package $package) => $this->mapPackage($package))
+            ->map(fn (Package $package) => $this->mapPackage($package, false, false))
             ->values()
             ->all();
     }
 
     public function tourCategory(string $countrySlug, string $categorySlug): ?array
     {
-        $country = $this->findCountryBySlug($countrySlug);
-        if (! $country) {
+        if ($categorySlug === '') {
             return null;
         }
 
-        $ids = $this->languageIdChain();
-        $category = TourCategory::query()
-            ->where('is_active', true)
-            ->where('country_id', $country->id)
-            ->whereHas('translations', fn ($q) => $q->whereIn('language_id', $ids)->where('slug', $categorySlug))
-            ->with(['translations', 'country.translations', 'faqs.translations', 'mediaAttachments.media', 'seoEntry.translations'])
-            ->first();
+        return $this->remember('tourCategory:'.$countrySlug.':'.$categorySlug, function () use ($countrySlug, $categorySlug) {
+            $with = ['translations', 'country.translations', 'faqs.translations', 'mediaAttachments.media', 'seoEntry.translations'];
+            $routed = $this->routedReference(TourCategory::class, $categorySlug);
+            if ($routed) {
+                return $this->mapTourCategory($routed->loadMissing($with));
+            }
 
-        return $category ? $this->mapTourCategory($category) : null;
+            $ids = $this->languageIdChain();
+            $country = $countrySlug !== '' ? $this->findCountryBySlug($countrySlug) : null;
+            $category = TourCategory::query()
+                ->where('is_active', true)
+                ->when($country, fn ($q) => $q->where('country_id', $country->id), fn ($q) => $q->whereNull('country_id'))
+                ->where(function ($q) use ($ids, $categorySlug) {
+                    $q->whereHas('translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $categorySlug))
+                        ->orWhereHas('seoEntry.translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $categorySlug));
+                })
+                ->with($with)
+                ->first();
+
+            return $category ? $this->mapTourCategory($category) : null;
+        });
     }
 
     public function toursByCategory(string $countrySlug, string $categorySlug): array
@@ -517,12 +627,12 @@ class ViewDataService
         // Nguồn đúng = pivot package_tour_category (nhiều–nhiều).
         // Không khóa theo country/zone của trang danh mục: chủ đề gắn HUB zone
         // nhưng tour có thể thuộc huyện/combo khác.
-        return $this->packageQuery(Package::TYPE_TOUR)
+        return $this->packageListingQuery(Package::TYPE_TOUR)
             ->whereHas('categories', function ($q) use ($category) {
                 $q->where('tour_categories.id', $category['id']);
             })
             ->get()
-            ->map(fn (Package $package) => $this->mapPackage($package))
+            ->map(fn (Package $package) => $this->mapPackage($package, false, false))
             ->values()
             ->all();
     }
@@ -544,6 +654,7 @@ class ViewDataService
             'id' => $category->id,
             'kind' => 'tour_category',
             'slug' => $translation?->slug ?? '',
+            'slugFull' => $this->liveSlugFull($seoTrans),
             'name' => $translation?->name ?? '',
             'title' => $translation?->name ?? '',
             'type' => $category->type,
@@ -552,7 +663,7 @@ class ViewDataService
             'seoBody' => $seoBody,
             'seoIntro' => $seoBody,
             'seoTitle' => apply_site_brand((string) ($seoTrans?->seo_title ?? ($translation?->name ?? ''))),
-            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?? $subtitle)),
+            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?: $subtitle)),
             'countrySlug' => $countryTrans?->slug ?? '',
             'countryName' => $countryTrans?->name ?? '',
             'banner' => $cover,
@@ -564,7 +675,36 @@ class ViewDataService
         ];
     }
 
+    public function cruiseType(string $slug): ?array
+    {
+        foreach ($this->cruiseTypes() as $type) {
+            if (($type['slug'] ?? '') === $slug) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, int> */
+    protected function cruiseCountsByType(): array
+    {
+        return $this->remember('cruiseCounts', fn () => Package::query()
+            ->published()
+            ->cruises()
+            ->selectRaw('cruise_type, count(*) as aggregate')
+            ->groupBy('cruise_type')
+            ->pluck('aggregate', 'cruise_type')
+            ->map(fn ($n) => (int) $n)
+            ->all());
+    }
+
     public function cruiseTypes(): array
+    {
+        return $this->remember('cruiseTypes', fn () => $this->loadCruiseTypes());
+    }
+
+    protected function loadCruiseTypes(): array
     {
         $types = CruiseType::query()->active()->with(['banner', 'cover', 'seoEntry.translations'])->get();
 
@@ -575,8 +715,12 @@ class ViewDataService
                 ->all();
         }
 
-        if (! Package::query()->published()->cruises()->exists()) {
-            return SampleData::cruiseTypes();
+        $counts = $this->cruiseCountsByType();
+        if ($counts === []) {
+            return array_map(
+                fn (array $row) => $this->normalizeCruiseTypeRow($row),
+                $this->sampleCatalog(fn () => SampleData::cruiseTypes()),
+            );
         }
 
         $labels = [
@@ -585,23 +729,35 @@ class ViewDataService
             'du-thuyen-lan-ha' => 'Du thuyền Lan Hạ',
         ];
 
-        return Package::query()
-            ->published()
-            ->cruises()
-            ->select('cruise_type')
-            ->distinct()
-            ->pluck('cruise_type')
+        return collect(array_keys($counts))
             ->filter()
-            ->map(fn (string $type) => [
+            ->map(fn ($type) => $this->normalizeCruiseTypeRow([
                 'slug' => $type,
                 'name' => $labels[$type] ?? ucfirst(str_replace('-', ' ', $type)),
-                'count' => Package::query()->published()->cruises()->where('cruise_type', $type)->count(),
+                'count' => $counts[$type],
                 'image' => null,
                 'imageHero' => null,
                 'imageSrcset' => null,
-            ])
+            ]))
             ->values()
             ->all();
+    }
+
+    /**
+     * Seed và fallback cũ không có seoTitle; trang danh sách đọc khóa này.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    protected function normalizeCruiseTypeRow(array $row): array
+    {
+        $name = (string) ($row['title'] ?? $row['name'] ?? '');
+        $row['name'] = (string) ($row['name'] ?? $name);
+        $row['title'] = $name;
+        $row['seoTitle'] = (string) (($row['seoTitle'] ?? '') ?: ($name !== '' ? seo_page_title($name) : ''));
+        $row['seoDescription'] = (string) ($row['seoDescription'] ?? $row['subtitle'] ?? $row['intro'] ?? '');
+
+        return $row;
     }
 
     /**
@@ -617,14 +773,15 @@ class ViewDataService
 
         return [
             'slug' => $type->slug,
+            'slugFull' => $this->liveSlugFull($seoTrans),
             'name' => $type->name,
             'title' => $type->name,
             'subtitle' => $subtitle,
             'seoBody' => $seoBody,
             'intro' => $subtitle,
             'seoTitle' => apply_site_brand((string) ($seoTrans?->seo_title ?? $type->name)),
-            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?? $subtitle)),
-            'count' => Package::query()->published()->cruises()->where('cruise_type', $type->slug)->count(),
+            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?: $subtitle)),
+            'count' => $this->cruiseCountsByType()[$type->slug] ?? 0,
             'image' => $cardImage,
             'imageHero' => $heroImage,
             'banner' => $heroImage,
@@ -639,56 +796,86 @@ class ViewDataService
             return $this->cruisesMemo;
         }
 
-        if (! Package::query()->published()->cruises()->exists()) {
-            return $this->cruisesMemo = SampleData::cruises();
+        $rows = $this->packageListingQuery(Package::TYPE_CRUISE)->get();
+        if ($rows->isEmpty()) {
+            return $this->cruisesMemo = $this->sampleCatalog(fn () => SampleData::cruises());
         }
 
-        return $this->cruisesMemo = $this->packageQuery(Package::TYPE_CRUISE)
-            ->get()
-            ->map(fn (Package $package) => $this->mapPackage($package, true))
+        return $this->cruisesMemo = $rows
+            ->map(fn (Package $package) => $this->mapPackage($package, true, false))
             ->values()
             ->all();
     }
 
     public function cruise(string $slug): ?array
     {
-        if (! Package::query()->published()->cruises()->exists()) {
-            return SampleData::cruise($slug);
-        }
+        return $this->remember('cruise:'.$slug, function () use ($slug) {
+            $package = $this->findPackageBySlug($slug, Package::TYPE_CRUISE);
+            if ($package) {
+                return $this->mapPackage($package, true);
+            }
 
-        $package = $this->findPackageBySlug($slug, Package::TYPE_CRUISE);
-
-        return $package ? $this->mapPackage($package, true) : null;
+            return Package::query()->published()->cruises()->exists() ? null : $this->sampleCatalog(fn () => SampleData::cruise($slug), null);
+        });
     }
 
     public function articles(): array
     {
-        if (! Article::query()->published()->exists()) {
-            return SampleData::articles();
-        }
+        return $this->remember('articles', function () {
+            $rows = $this->articleCardQuery()->get();
+            if ($rows->isEmpty()) {
+                return $this->sampleCatalog(fn () => SampleData::articles());
+            }
 
-        return $this->articleQuery()
-            ->get()
-            ->map(fn (Article $article) => $this->mapArticle($article))
-            ->values()
-            ->all();
+            return $rows->map(fn (Article $article) => $this->mapArticle($article, false))->values()->all();
+        });
     }
 
     public function article(string $slug): ?array
     {
-        if (! Article::query()->published()->exists()) {
-            return SampleData::article($slug);
+        return $this->remember('article:'.$slug, function () use ($slug) {
+            $article = $this->findArticleBySlug($slug);
+            if ($article) {
+                return $this->mapArticle($article);
+            }
+
+            return Article::query()->published()->exists() ? null : $this->sampleCatalog(fn () => SampleData::article($slug), null);
+        });
+    }
+
+    /** Bài liên quan: chỉ nạp đúng số lượng cần hiển thị. */
+    public function relatedArticles(array $article, int $limit = 2): array
+    {
+        $id = (int) ($article['id'] ?? 0);
+        if ($id <= 0) {
+            return array_slice(array_values(array_filter(
+                $this->articles(),
+                fn (array $a) => ($a['slug'] ?? '') !== ($article['slug'] ?? ''),
+            )), 0, $limit);
         }
 
-        $article = $this->findArticleBySlug($slug);
+        $model = Article::query()->find($id, ['id', 'blog_category_id', 'country_id']);
+        $rows = collect();
+        foreach (['blog_category_id', 'country_id'] as $col) {
+            if ($model?->{$col} && $rows->isEmpty()) {
+                $rows = $this->articleCardQuery()
+                    ->where($col, $model->{$col})
+                    ->where('id', '!=', $id)
+                    ->limit($limit)
+                    ->get();
+            }
+        }
+        if ($rows->isEmpty()) {
+            $rows = $this->articleCardQuery()->where('id', '!=', $id)->limit($limit)->get();
+        }
 
-        return $article ? $this->mapArticle($article) : null;
+        return $rows->map(fn (Article $a) => $this->mapArticle($a, false))->values()->all();
     }
 
     public function articlesByCountry(string $countrySlug): array
     {
         if (! Article::query()->published()->exists()) {
-            return SampleData::articlesByCountry($countrySlug);
+            return $this->sampleCatalog(fn () => SampleData::articlesByCountry($countrySlug));
         }
 
         $country = $this->findCountryBySlug($countrySlug);
@@ -696,12 +883,36 @@ class ViewDataService
             return [];
         }
 
-        return $this->articleQuery()
+        return $this->articleCardQuery()
             ->where('country_id', $country->id)
             ->get()
-            ->map(fn (Article $article) => $this->mapArticle($article))
+            ->map(fn (Article $article) => $this->mapArticle($article, false))
             ->values()
             ->all();
+    }
+
+    /** Điểm đến có bài cẩm nang (sidebar). */
+    public function guideCountries(): array
+    {
+        return $this->remember('guideCountries', function () {
+            $ids = Article::query()->published()->whereNotNull('country_id')->distinct()->pluck('country_id');
+            if ($ids->isEmpty()) {
+                return $this->sampleCatalog(fn () => $this->countries());
+            }
+
+            return Country::query()
+                ->active()
+                ->whereIn('id', $ids)
+                ->with('translations')
+                ->get()
+                ->map(fn (Country $c) => [
+                    'slug' => (string) ($c->translation($this->locale())?->slug ?? ''),
+                    'name' => (string) ($c->translation($this->locale())?->name ?? ''),
+                ])
+                ->filter(fn (array $c) => $c['slug'] !== '' && $c['name'] !== '')
+                ->values()
+                ->all();
+        });
     }
 
     public function blogCategoryBySlug(string $slug): ?array
@@ -723,7 +934,7 @@ class ViewDataService
 
         if (! Article::query()->published()->exists()) {
             return array_values(array_filter(
-                SampleData::articles(),
+                $this->sampleCatalog(fn () => SampleData::articles()),
                 fn ($a) => ($a['categorySlug'] ?? '') === $categorySlug
             ));
         }
@@ -742,37 +953,48 @@ class ViewDataService
             return [];
         }
 
-        return $this->articleQuery()
+        return $this->articleCardQuery()
             ->where('blog_category_id', $category->id)
             ->get()
-            ->map(fn (Article $article) => $this->mapArticle($article))
+            ->map(fn (Article $article) => $this->mapArticle($article, false))
             ->values()
             ->all();
     }
 
     public function blogCategories(): array
     {
-        if (! BlogCategory::query()->where('is_active', true)->exists()) {
-            return SampleData::blogCategories();
-        }
+        return $this->remember('blogCategories', function () {
+            $rows = BlogCategory::query()
+                ->where('is_active', true)
+                ->orderBy('sort')
+                ->with(['translations', 'country.translations', 'seoEntry.translations'])
+                ->withCount(['articles as published_count' => fn ($q) => $q->published()])
+                ->get();
+            if ($rows->isEmpty()) {
+                return $this->sampleCatalog(fn () => SampleData::blogCategories());
+            }
 
-        return BlogCategory::query()
-            ->where('is_active', true)
-            ->orderBy('sort')
-            ->with(['translations', 'country' => fn ($q) => $q->with('translations'), 'articles'])
-            ->get()
-            ->map(function (BlogCategory $category) {
-                $countryTranslation = $category->country?->translation($this->locale());
+            return $rows
+                ->map(function (BlogCategory $category) {
+                    $countryTranslation = $category->country?->translation($this->locale());
+                    $translation = $category->translation($this->locale());
+                    $seoTrans = $category->seoEntry?->translation($this->locale());
+                    $description = trim((string) ($translation?->seo_intro ?? ''));
 
-                return [
-                    'slug' => $category->slug,
-                    'name' => $category->name,
-                    'countrySlug' => $countryTranslation?->slug ?? '',
-                    'count' => $category->articles()->published()->count(),
-                ];
-            })
-            ->values()
-            ->all();
+                    return [
+                        'id' => (int) $category->id,
+                        'slug' => $category->slug,
+                        'slugFull' => $this->liveSlugFull($seoTrans),
+                        'name' => $category->name,
+                        'description' => $description,
+                        'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?: $description)),
+                        'countrySlug' => $countryTranslation?->slug ?? '',
+                        'count' => (int) $category->published_count,
+                    ];
+                })
+                ->values()
+                ->all();
+        });
     }
 
     public function contentTags(): array
@@ -830,7 +1052,7 @@ class ViewDataService
         };
 
         $destinations = array_values(array_filter(
-            $this->countries(),
+            hub_enabled('tours_hub') ? $this->countries() : [],
             fn (array $c) => $match([$c['name'] ?? '', $c['tagline'] ?? '', $c['slug'] ?? ''])
         ));
 
@@ -951,6 +1173,14 @@ class ViewDataService
 
     public function team(): array
     {
+        return $this->remember('team', fn () => $this->loadTeam());
+    }
+
+    protected function loadTeam(): array
+    {
+        if (! \App\Support\HubRegistry::isEnabled('team_hub')) {
+            return [];
+        }
         if (! TeamMember::query()->where('is_active', true)->exists()) {
             return array_map(fn (array $row) => $this->mapSampleTeamCard($row), SampleData::team());
         }
@@ -967,6 +1197,14 @@ class ViewDataService
 
     public function teamForHome(): array
     {
+        return $this->remember('teamForHome', fn () => $this->loadTeamForHome());
+    }
+
+    protected function loadTeamForHome(): array
+    {
+        if (! \App\Support\HubRegistry::isEnabled('team_hub')) {
+            return [];
+        }
         if (HomeFeaturedSchema::hasTeamMembers()) {
             $curated = HomeFeaturedTeamMember::query()
             ->orderBy('sort')
@@ -984,20 +1222,17 @@ class ViewDataService
         }
         }
 
-        if (! TeamMember::query()->where('is_active', true)->where('show_on_home', true)->exists()) {
-            if (! TeamMember::query()->where('is_active', true)->exists()) {
-                return array_map(fn (array $row) => $this->mapSampleTeamCard($row), SampleData::team());
-            }
-        }
-
-        $hasHome = TeamMember::query()->where('is_active', true)->where('show_on_home', true)->exists();
-
-        return TeamMember::query()
+        $members = TeamMember::query()
             ->where('is_active', true)
-            ->when($hasHome, fn ($q) => $q->where('show_on_home', true))
             ->orderBy('sort')
             ->with(['translations', 'avatar', 'seoEntry.translations'])
-            ->get()
+            ->get();
+        if ($members->isEmpty()) {
+            return array_map(fn (array $row) => $this->mapSampleTeamCard($row), SampleData::team());
+        }
+        $onHome = $members->filter(fn (TeamMember $m) => (bool) $m->show_on_home);
+
+        return ($onHome->isNotEmpty() ? $onHome : $members)
             ->map(fn (TeamMember $member) => $this->mapTeamCard($member))
             ->values()
             ->all();
@@ -1079,7 +1314,8 @@ class ViewDataService
             'image' => $member->avatarUrl('lg') ?? $member->avatarUrl('thumb'),
             'imageSrcset' => $member->avatarSrcset(),
             'phone' => $member->phone,
-            'email' => $member->email,
+            // Email mẫu của seed (@*.dev) không hiển thị công khai.
+            'email' => preg_match('/@[^@]+\.(dev|local|test)$/i', (string) $member->email) ? null : $member->email,
             'area' => $member->area,
             'years_experience' => $member->years_experience,
             'languages' => $languagesLabel,
@@ -1158,20 +1394,38 @@ class ViewDataService
     public function heroPills(): array
     {
         if (! HeroPill::query()->where('is_active', true)->exists()) {
-            return SampleData::heroPills();
+            return $this->sampleCatalog(fn () => SampleData::heroPills());
         }
 
         return HeroPill::query()
             ->where('is_active', true)
             ->orderBy('sort')
-            ->with(['translations', 'tourCategory.country.translations', 'tourCategory.translations', 'country.translations'])
+            ->with(['translations', 'tourCategory.country.translations', 'tourCategory.translations', 'tourCategory.seoEntry.translations', 'country.translations', 'country.seoEntry.translations'])
             ->get()
             ->map(fn (HeroPill $pill) => [
                 'label' => $pill->resolveDefaultLabel($this->locale()),
                 'url' => $pill->resolveUrl($this->locale()),
             ])
+            // Pill chưa gắn đích hoặc trỏ tới trang đã gỡ không hiển thị.
+            ->filter(fn (array $pill) => $pill['url'] !== '' && $pill['url'] !== '#' && $this->liveLink((string) $pill['url']) !== null)
             ->values()
             ->all();
+    }
+
+    /** Liên kết do CMS cấu hình; null khi trang đích đã gỡ, thuộc hub tắt hoặc là danh mục trống. */
+    protected function liveLink(?string $url): ?string
+    {
+        if (! filled($url)) {
+            return null;
+        }
+        $resolver = internal_links();
+        $resolved = $resolver->resolve($url);
+        if ($resolved === null) {
+            return null;
+        }
+        $ref = $resolver->referenceFor($resolved);
+
+        return $ref !== null && PageSeo::isEmptyListing($ref[0], $ref[1]) ? null : $url;
     }
 
     public function values(): array
@@ -1320,7 +1574,34 @@ class ViewDataService
     /** @return array<string, mixed> */
     public function pageChrome(string $key): array
     {
-        return SampleData::pageChrome($key);
+        $chrome = SampleData::pageChrome($key);
+        if ($key !== 'team') {
+            return $chrome;
+        }
+
+        // Nội dung Hub Đội ngũ chỉ ghi đè khi đã được tùy chỉnh khác mặc định.
+        $cfg = (array) config('seo.hubs.team_hub', []);
+        $hub = $this->listingHub('team_hub');
+        $custom = static fn (?string $value, ?string $default): ?string => filled($value)
+            && trim((string) $value) !== trim(apply_site_brand((string) $default)) ? (string) $value : null;
+
+        if ($v = $custom($hub['title'], $cfg['default_title'] ?? null)) {
+            $chrome['page_title'] = $v;
+        }
+        if ($v = $custom($hub['subtitle'], $cfg['default_subtitle'] ?? null)) {
+            $chrome['page_subtitle'] = $v;
+        }
+        if ($v = $custom($hub['seoTitle'], $cfg['default_seo_title'] ?? null)) {
+            $chrome['seo_title'] = $v;
+        }
+        if ($v = $custom($hub['seoDescription'], $cfg['default_seo_description'] ?? null)) {
+            $chrome['seo_description'] = $v;
+        }
+        $chrome['banner'] = $hub['listingBanner'];
+        $chrome['banner_srcset'] = $hub['listingBannerSrcset'];
+        $chrome['seo_body'] = $hub['seoBody'];
+
+        return $chrome;
     }
 
     public function reviewPlatforms(): array
@@ -1436,7 +1717,7 @@ class ViewDataService
 
         $brand = (string) ($this->companyContact()['name'] ?? site_brand());
 
-        $isIsland = collect($this->serviceClusters())->contains(fn ($c) => ($c['code'] ?? '') === 'ferry');
+        $isIsland = ($this->serviceCluster('train')['icon'] ?? '') === 'ship';
 
         return [
             'brand' => $brand,
@@ -1535,7 +1816,7 @@ class ViewDataService
     /** @return list<array<string, mixed>> */
     public function serviceClusters(): array
     {
-        return app(NavigationMenuService::class)->serviceClusters($this->locale());
+        return $this->remember('serviceClusters', fn () => app(NavigationMenuService::class)->serviceClusters($this->locale()));
     }
 
     /**
@@ -1548,11 +1829,12 @@ class ViewDataService
         $menu = app(NavigationMenuService::class);
         $items = $menu->mainBarItems($this->locale());
         $clustersByCode = collect($this->serviceClusters())->keyBy('code');
-        $trainHub = $clustersByCode->get('train');
-        $ferryHub = $clustersByCode->get('ferry');
-        $transportHub = $ferryHub ?? $trainHub;
-        $transportCluster = (string) ($transportHub['code'] ?? $this->featuredTransportCluster());
-        $flightHub = $clustersByCode->get('flight');
+        $onMain = collect($items)
+            ->filter(static fn (array $row): bool => ($row['kind'] ?? '') === NavigationItem::KIND_SERVICE_CLUSTER)
+            ->map(static fn (array $row): string => (string) ($row['reference'] ?? ''))
+            ->all();
+        // Hub đang bật nhưng không có mục riêng trên menu: gắn liên kết vào menu Dịch vụ.
+        $unlisted = $clustersByCode->keys()->diff($onMain)->values()->all();
         $drawers = [];
 
         foreach ($items as $item) {
@@ -1613,28 +1895,16 @@ class ViewDataService
             $entries = $this->filterNavEntriesBySlugs($this->serviceCategories($code), $slugs, 'slug');
             $extras = [];
 
-            // «Khác»: chỉ gắn thêm ferry/train/flight khi chưa có mục riêng trên menu.
             if ($code === 'other') {
-                $onMain = collect($items)
-                    ->filter(static fn (array $row): bool => ($row['kind'] ?? '') === NavigationItem::KIND_SERVICE_CLUSTER
-                        && (($row['is_active'] ?? true) !== false))
-                    ->map(static fn (array $row): string => (string) ($row['reference'] ?? ''))
-                    ->filter()
-                    ->values()
-                    ->all();
-
-                if ($transportHub && ! in_array($transportCluster, $onMain, true)) {
+                foreach ($unlisted as $other) {
+                    $count = $this->serviceCount((string) $other);
+                    if ($count < 1) {
+                        continue;
+                    }
                     $extras[] = [
-                        'label' => ($transportCluster === 'ferry') ? 'Vé tàu cao tốc / phà' : 'Vé tàu hỏa',
-                        'url' => locale_route('services.hub', ['cluster' => $transportCluster]),
-                        'count' => $this->serviceCount($transportCluster),
-                    ];
-                }
-                if ($flightHub && ! in_array('flight', $onMain, true)) {
-                    $extras[] = [
-                        'label' => 'Vé máy bay',
-                        'url' => locale_route('services.hub', ['cluster' => 'flight']),
-                        'count' => $this->serviceCount('flight'),
+                        'label' => (string) ($clustersByCode->get($other)['nav_label'] ?? $other),
+                        'url' => locale_route('services.hub', ['cluster' => $other]),
+                        'count' => $count,
                     ];
                 }
             }
@@ -1654,7 +1924,63 @@ class ViewDataService
             ];
         }
 
-        return $drawers;
+        $resolver = app(InternalLinkResolver::class);
+        if (! $resolver->available()) {
+            return $drawers;
+        }
+        $filled = static function (string $url) use ($resolver): bool {
+            $ref = $resolver->referenceFor($url);
+
+            return $ref === null || ! PageSeo::isEmptyListing((string) $ref[0], (int) $ref[1]);
+        };
+
+        $visible = [];
+        foreach ($drawers as $drawer) {
+            if (! $filled((string) $drawer['hub_url'])) {
+                continue;
+            }
+            $drawer['entries'] = array_values(array_filter($drawer['entries'], fn (array $e) => $filled((string) $e['url'])));
+            $drawer['extras'] = array_values(array_filter($drawer['extras'], fn (array $e) => $filled((string) $e['url'])));
+            $visible[] = $drawer;
+        }
+
+        // Không có menu Dịch vụ: đưa các hub chưa có mục riêng lên menu chính.
+        if (! in_array('other', array_column($visible, 'cluster'), true)) {
+            foreach ($unlisted as $other) {
+                $url = locale_route('services.hub', ['cluster' => $other]);
+                if ($this->serviceCount((string) $other) < 1 || ! $filled($url)) {
+                    continue;
+                }
+                $cluster = $clustersByCode->get($other);
+                $visible[] = [
+                    'menu_key' => 'svc-'.$other,
+                    'kind' => NavigationItem::KIND_SERVICE_CLUSTER,
+                    'cluster' => $other,
+                    'label' => (string) $cluster['nav_label'],
+                    'lead_label' => (string) ($cluster['lead_label'] ?: ('Tất cả '.mb_strtolower((string) $cluster['nav_label']))),
+                    'meta' => (string) $cluster['label'],
+                    'hub_url' => $url,
+                    'flyout' => 'sm',
+                    'icon' => (string) $cluster['icon'],
+                    'entries' => array_values(array_filter(
+                        $this->mapServiceNavEntries($this->serviceCategories((string) $other), (string) $other),
+                        fn (array $e) => $filled((string) $e['url']),
+                    )),
+                    'extras' => [],
+                ];
+            }
+        }
+
+        return $visible;
+    }
+
+    /** Chuyên mục cẩm nang có bài viết, dùng cho menu và sidebar. */
+    public function filledBlogCategories(): array
+    {
+        $empty = PageSeo::emptyCategories()['blog_category'] ?? [];
+        $rows = $this->blogCategories();
+
+        return $empty === [] ? $rows : array_values(array_filter($rows, fn (array $c) => ! isset($empty[(int) ($c['id'] ?? 0)])));
     }
 
     /**
@@ -1681,7 +2007,7 @@ class ViewDataService
     {
         return array_values(array_map(fn (array $row): array => [
             'name' => tour_listing_label((string) ($row['name'] ?? ''), prefixIfMissing: false),
-            'url' => locale_route('tours.category', [
+            'url' => seo_link($row, 'tours.category', [
                 'country' => (string) ($row['countrySlug'] ?? ''),
                 'slug' => (string) ($row['slug'] ?? ''),
             ]),
@@ -1695,7 +2021,7 @@ class ViewDataService
     {
         return array_values(array_map(fn (array $row): array => [
             'name' => (string) ($row['name'] ?? ''),
-            'url' => locale_route('cruises.index', (string) ($row['slug'] ?? '')),
+            'url' => seo_link($row, 'cruises.index', (string) ($row['slug'] ?? '')),
             'meta' => '',
             'count' => (int) ($row['count'] ?? 0),
         ], $rows));
@@ -1706,7 +2032,7 @@ class ViewDataService
     {
         return array_values(array_map(fn (array $row): array => [
             'name' => (string) ($row['name'] ?? ''),
-            'url' => locale_route('services.index', ['cluster' => $cluster, 'category' => (string) ($row['slug'] ?? '')]),
+            'url' => seo_link($row, 'services.index', ['cluster' => $cluster, 'category' => (string) ($row['slug'] ?? '')]),
             'meta' => '',
             'count' => (int) ($row['count'] ?? 0),
         ], $rows));
@@ -1727,38 +2053,13 @@ class ViewDataService
             ->all();
     }
 
-    /**
-     * Chuẩn hoá ?cluster= cho admin theo seed dự án.
-     * Đảo: train → ferry; mainland: ferry → train khi cụm kia không có trong seed.
-     */
+    /** Chuẩn hoá ?cluster= cho admin theo danh mục cụm cố định. */
     public function resolveAdminServiceCluster(?string $requested): string
     {
-        $codes = $this->serviceClusterCodes();
-        $requested = trim((string) $requested);
-
-        if ($requested !== '' && in_array($requested, $codes, true)) {
-            return $requested;
-        }
-
-        if ($requested === 'train' && in_array('ferry', $codes, true)) {
-            return 'ferry';
-        }
-
-        if ($requested === 'ferry' && in_array('train', $codes, true)) {
-            return 'train';
-        }
-
-        if ($codes !== []) {
-            return $codes[0];
-        }
-
         $catalog = array_keys(config('services_catalog.clusters', []));
+        $requested = \App\Support\HubRegistry::normalizeCluster($requested);
 
-        if ($requested !== '' && in_array($requested, $catalog, true)) {
-            return $requested;
-        }
-
-        return $catalog[0] ?? 'stay';
+        return in_array($requested, $catalog, true) ? $requested : ($catalog[0] ?? 'stay');
     }
 
     /**
@@ -1766,48 +2067,39 @@ class ViewDataService
      */
     public function adminServiceClusterOptions(): array
     {
-        return collect($this->serviceClusters())
+        return collect(app(NavigationMenuService::class)->serviceClusters($this->locale(), true))
             ->map(fn (array $c) => [
-                'value' => (string) ($c['code'] ?? ''),
-                'label' => (string) ($c['label'] ?? $c['nav_label'] ?? $c['code'] ?? ''),
+                'value' => (string) $c['code'],
+                'label' => (string) config('services_catalog.clusters.'.$c['code'].'.label', $c['code']).($c['enabled'] ? '' : ' (đã tắt)'),
             ])
-            ->filter(fn (array $row) => $row['value'] !== '')
             ->values()
             ->all();
     }
 
-    /**
-     * Cluster vận tải nổi bật trên trang chủ / menu tắt:
-     * ưu tiên `ferry` (đảo) nếu dự án có cụm này, không thì `train`.
-     */
+    /** Cụm di chuyển nổi bật trên trang chủ. */
     public function featuredTransportCluster(): string
     {
-        $codes = collect($this->serviceClusters())->pluck('code');
-        if ($codes->contains('ferry')) {
-            return 'ferry';
-        }
-        if ($codes->contains('train')) {
-            return 'train';
-        }
-
-        return 'train';
+        return Service::CLUSTER_TRAIN;
     }
 
     /** Số dịch vụ published theo cluster (cho badge menu). */
     public function serviceCount(?string $cluster = null): int
     {
-        $query = Service::query()->published();
-        if ($cluster) {
-            $query->forCluster($cluster);
-        }
+        $counts = $this->remember('serviceCounts', fn () => Service::query()
+            ->published()
+            ->selectRaw('cluster, count(*) as aggregate')
+            ->groupBy('cluster')
+            ->pluck('aggregate', 'cluster')
+            ->map(fn ($n) => (int) $n)
+            ->all());
 
-        $count = $query->count();
+        $count = $cluster ? ($counts[$cluster] ?? 0) : array_sum($counts);
         if ($count > 0) {
             return $count;
         }
 
-        if (! Service::query()->exists()) {
-            return count(SampleData::services($cluster));
+        if ($counts === [] && ! $this->remember('hasServices', fn () => Service::query()->exists())) {
+            return count($this->sampleCatalog(fn () => SampleData::services($cluster)));
         }
 
         return 0;
@@ -1832,92 +2124,74 @@ class ViewDataService
     }
 
     /** @return list<array<string, mixed>> */
+    /**
+     * Dịch vụ chỉ gắn danh mục qua service_category_id, chưa có dòng pivot.
+     *
+     * @return array<int, int>
+     */
+    protected function unpivotedServiceCounts(): array
+    {
+        return $this->remember('unpivotedServiceCounts', fn () => Service::query()
+            ->published()
+            ->whereNotNull('service_category_id')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')
+                ->from('service_category_service')
+                ->whereColumn('service_category_service.service_id', 'services.id')
+                ->whereColumn('service_category_service.service_category_id', 'services.service_category_id'))
+            ->selectRaw('service_category_id, count(*) as aggregate')
+            ->groupBy('service_category_id')
+            ->pluck('aggregate', 'service_category_id')
+            ->map(fn ($n) => (int) $n)
+            ->all());
+    }
+
     public function serviceCategories(?string $cluster = null): array
     {
-        $query = ServiceCategory::query()->active()->with(['banner', 'cover', 'seoEntry.translations']);
-        if ($cluster) {
-            $query->forCluster($cluster);
-        }
+        $all = $this->remember('serviceCategories', fn () => ServiceCategory::query()
+            ->active()
+            ->with(['banner', 'cover', 'seoEntry.translations'])
+            ->withCount(['services' => fn ($q) => $q->published()])
+            ->get()
+            ->map(fn (ServiceCategory $cat) => $this->mapServiceCategory($cat))
+            ->values()
+            ->all());
 
-        $rows = $query->withCount(['services' => fn ($q) => $q->published()])->get();
-        if ($rows->isEmpty()) {
-            return SampleData::serviceCategories($cluster);
-        }
+        $rows = $cluster
+            ? array_values(array_filter($all, fn (array $c) => ($c['cluster'] ?? '') === $cluster))
+            : $all;
 
-        return $rows->map(fn (ServiceCategory $cat) => $this->mapServiceCategory($cat))->values()->all();
+        return $rows !== [] || $all !== [] ? $rows : $this->sampleCatalog(fn () => SampleData::serviceCategories($cluster));
     }
 
     /**
-     * Danh mục hiển thị trên hub — trang "Tất cả dịch vụ" (other) kèm Vé tàu / Vé máy bay.
+     * Danh mục hiển thị trên hub của cụm.
      *
      * @return list<array<string, mixed>>
      */
     public function serviceCategoriesForHub(string $cluster): array
     {
-        $categories = $this->serviceCategories($cluster);
-        if ($cluster !== 'other') {
-            return $categories;
-        }
-
-        $linked = [];
-        foreach ([
-            'train' => 'Vé tàu hỏa',
-            'flight' => 'Vé máy bay',
-        ] as $code => $name) {
-            $count = $this->serviceCount($code);
-            if ($count < 1) {
-                continue;
-            }
-            $linked[] = [
-                'slug' => '_cluster_'.$code,
-                'name' => $name,
-                'intro' => '',
-                'cluster' => $code,
-                'count' => $count,
-                'imageHero' => null,
-                'imageSrcset' => null,
-                'isClusterGroup' => true,
-            ];
-        }
-
-        return array_values(array_merge($linked, $categories));
+        return $this->serviceCategories($cluster);
     }
 
     /**
-     * Dịch vụ trên hub — trang other gộp thêm train + flight.
+     * Dịch vụ trên hub của cụm.
      *
      * @return list<array<string, mixed>>
      */
     public function servicesForHub(string $cluster): array
     {
-        if ($cluster !== 'other') {
-            return $this->services($cluster);
-        }
-
-        return array_values(array_merge(
-            $this->services('train'),
-            $this->services('flight'),
-            $this->services('other'),
-        ));
+        return $this->services($cluster);
     }
 
     public function serviceCategory(string $cluster, string $slug): ?array
     {
-        $cat = ServiceCategory::query()
-            ->active()
-            ->forCluster($cluster)
-            ->where('slug', $slug)
-            ->with(['banner', 'cover', 'seoEntry.translations'])
-            ->withCount(['services' => fn ($q) => $q->published()])
-            ->first();
-
-
-
-        if ($cat) {
-            return $this->mapServiceCategory($cat);
+        foreach ($this->serviceCategories($cluster) as $cat) {
+            if (($cat['slug'] ?? '') === $slug) {
+                return $cat;
+            }
         }
 
-        return SampleData::serviceCategory($cluster, $slug);
+        return null;
     }
 
     /** @return list<array<string, mixed>> */
@@ -1941,10 +2215,13 @@ class ViewDataService
             ->with([
                 'translations',
                 'category',
+                'country.translations',
                 'seoEntry.translations',
-                'mediaAttachments.media',
-                'options',
-            ]);
+                'priceTable.periods.rates',
+            ] + $this->coverOnly())
+            ->select('services.*')
+            ->withMin('options as min_option_price', 'price_from')
+            ->withCount('options as options_count');
 
         $byFk = (clone $query)
             ->where('service_category_id', $categoryId)
@@ -1995,6 +2272,41 @@ class ViewDataService
      *
      * @return list<array<string, mixed>>
      */
+    /**
+     * Card liên quan cho trang chi tiết (dùng chung SSR và API).
+     *
+     * @param  array<string, mixed>  $params
+     * @return list<array<string, mixed>>
+     */
+    public function relatedForDetail(array $params, int $limit = 3): array
+    {
+        $limit = max(1, min(6, $limit));
+        $get = static function (string $key, string $default = '') use ($params): string {
+            $value = $params[$key] ?? $default;
+            $value = is_array($value) ? (reset($value) ?: '') : $value;
+
+            return is_scalar($value) ? (string) $value : $default;
+        };
+        $kind = $get('kind', 'tour');
+
+        if ($kind === 'service' || $kind === 'stay') {
+            $cluster = $get('cluster', 'stay');
+            $categoryId = (int) $get('category_id');
+            $serviceId = (int) $get('service_id') ?: null;
+            if (! $categoryId && $get('category') !== '') {
+                $categoryId = (int) ($this->serviceCategory($cluster, $get('category'))['id'] ?? 0);
+            }
+
+            return $categoryId ? $this->relatedServicesForCategory($cluster, $categoryId, $serviceId, $limit) : [];
+        }
+
+        if ($kind === 'cruise') {
+            return $this->relatedCruisesForDetail($get('exclude'), $get('type') ?: null, $limit);
+        }
+
+        return $this->relatedToursForDetail($get('exclude'), $get('country') ?: null, $limit);
+    }
+
     public function relatedToursForDetail(string $excludeSlug = '', ?string $countrySlug = null, int $limit = 3): array
     {
         return $this->relatedPackagesForDetail(Package::TYPE_TOUR, $excludeSlug, countrySlug: $countrySlug, limit: $limit);
@@ -2066,39 +2378,30 @@ class ViewDataService
             ->published()
             ->with([
                 'translations:id,service_id,language_id,title',
-                'seoEntry.translations:id,seo_entry_id,language_id,slug',
-                'category:id,slug',
+                'seoEntry.translations:id,seo_entry_id,language_id,slug,slug_full,status',
             ])
             ->select(['id', 'project_id', 'cluster', 'service_category_id', 'code', 'status', 'sort'])
             ->orderBy('sort')
-            ->orderByDesc('id');
+            ->orderByDesc('id')
+            ->limit(30);
 
         if ($cluster) {
             $query->forCluster($cluster);
         }
 
         if ($categorySlug) {
-            $query->where(function ($sq) use ($categorySlug) {
-                $sq->whereHas('categories', fn ($q) => $q->where('slug', $categorySlug))
-                   ->orWhereHas('category', fn ($q) => $q->where('slug', $categorySlug));
-            });
+            $this->whereServiceCategories($query, [$categorySlug]);
         }
 
         $locale = $this->locale();
 
-        return $query->get()->map(function (Service $s) use ($locale, $cluster) {
+        return $query->get()->map(function (Service $s) use ($locale) {
             $tr = $s->translation($locale) ?? $s->translations->first();
-            $seoTr = $s->seoEntry?->translation($locale) ?? $s->seoEntry?->translations->first();
-            $slug = $seoTr?->slug ?? ($s->code ?? '');
-            $catSlug = $s->category?->slug ?? '';
+            $slugFull = $this->liveSlugFull($s->seoEntry?->translation($locale));
 
             return [
                 'name' => (string) ($tr?->title ?? ''),
-                'url' => locale_route('services.show', [
-                    'cluster' => $s->cluster ?? $cluster,
-                    'category' => $catSlug,
-                    'slug' => $slug,
-                ]),
+                'url' => $slugFull ? url(seo_url($slugFull, $locale)) : '',
             ];
         })->filter(fn ($item) => $item['name'] !== '' && $item['url'] !== '')->values()->all();
     }
@@ -2131,45 +2434,17 @@ class ViewDataService
         string $sort = 'popular'
     ): array {
         $locale = $this->locale();
-        $langId = \App\Models\Language::idByCode($locale) ?? 1;
+        $langIds = $this->languageIdChain() ?: [1];
 
         $query = Service::query()
             ->published();
 
-        if ($cluster === 'other') {
-            $query->whereIn('cluster', ['train', 'flight', 'other']);
-        } else {
-            $query->forCluster($cluster);
-        }
+        $query->forCluster($cluster);
 
         // 1. Lọc danh mục / khu vực
-        if ($categories !== []) {
-            $categorySlugs = [];
-            $clusterFilters = [];
-
-            foreach ($categories as $cat) {
-                if (str_starts_with($cat, '_cluster_')) {
-                    $clusterFilters[] = substr($cat, 9);
-                } else {
-                    $categorySlugs[] = $cat;
-                }
-            }
-
-            $query->where(function ($q) use ($categorySlugs, $clusterFilters) {
-                if ($categorySlugs !== []) {
-                    $q->where(function ($sq) use ($categorySlugs) {
-                        $sq->whereHas('categories', fn ($qc) => $qc->whereIn('slug', $categorySlugs))
-                           ->orWhereHas('category', fn ($qc) => $qc->whereIn('slug', $categorySlugs));
-                    });
-                }
-                if ($clusterFilters !== []) {
-                    if ($categorySlugs !== []) {
-                        $q->orWhereIn('cluster', $clusterFilters);
-                    } else {
-                        $q->whereIn('cluster', $clusterFilters);
-                    }
-                }
-            });
+        $categorySlugs = array_values(array_filter($categories, fn ($cat) => ! str_starts_with((string) $cat, '_cluster_')));
+        if ($categorySlugs !== []) {
+            $query->where(fn ($q) => $this->whereServiceCategories($q, $categorySlugs));
         }
 
         // 2. Loại hình lưu trú — ưu tiên JSON path / contains (index-friendly hơn LIKE toàn attrs)
@@ -2300,7 +2575,7 @@ class ViewDataService
         $this->applyServiceListingSort($query, $sort);
 
         // Count trên tập đã lọc (trước keyset) — tránh pluck toàn bộ ID
-        $totalCount = (clone $query)->count();
+        $totalCount = (clone $query)->reorder()->count();
 
         $useKeyset = false;
         if ($after !== null && $after !== '' && $totalCount > 0) {
@@ -2347,7 +2622,7 @@ class ViewDataService
                 ];
             }
 
-            $sampleItems = SampleData::services($cluster);
+            $sampleItems = $this->sampleCatalog(fn () => SampleData::services($cluster));
 
             return [
                 'count' => count($sampleItems),
@@ -2362,33 +2637,44 @@ class ViewDataService
         }
 
         $items = $query
-            ->withMin('options as min_option_price', 'price_from')
-            ->withCount('options as options_count')
-            ->with([
-                'translations' => fn ($q) => $q->where('language_id', $langId),
-                'category' => fn ($q) => $q->select(['id', 'slug', 'name']),
-                'country.translations' => fn ($q) => $q->where('language_id', $langId)->select(['id', 'country_id', 'slug']),
-                'seoEntry' => fn ($q) => $q->select(['id', 'reference_type', 'reference_id']),
-                'seoEntry.translations' => fn ($q) => $q->where('language_id', $langId)->select(['id', 'seo_entry_id', 'language_id', 'slug', 'slug_full']),
-                'mediaAttachments' => fn ($q) => $q->orderBy('sort')->with(['media']),
-            ])
             ->select([
                 'id', 'project_id', 'cluster', 'service_category_id', 'country_id',
                 'code', 'price_from', 'currency', 'rating', 'review_count',
                 'star_rating', 'discount_badge', 'is_featured', 'is_hot_deal',
                 'attrs', 'sort', 'status', 'created_at',
             ])
+            ->with([
+                'translations' => fn ($q) => $q->whereIn('language_id', $langIds)->select([
+                    'id', 'service_id', 'language_id', 'title', 'location_label',
+                    'featured_quote_text', 'featured_quote_author', 'highlights',
+                ]),
+                'category' => fn ($q) => $q->select(['id', 'slug', 'name']),
+                'country.translations' => fn ($q) => $q->whereIn('language_id', $langIds)->select(['id', 'country_id', 'language_id', 'slug']),
+                'seoEntry' => fn ($q) => $q->select(['id', 'reference_type', 'reference_id']),
+                'seoEntry.translations' => fn ($q) => $q->whereIn('language_id', $langIds)->select(['id', 'seo_entry_id', 'language_id', 'slug', 'slug_full', 'status']),
+            ] + $this->coverOnly())
             ->when(! $useKeyset, fn ($q) => $q->skip($offset))
-            ->take($limit)
+            ->take($useKeyset ? $limit + 1 : $limit)
             ->get();
 
-        $mappedItems = $items->map(fn (Service $s) => $this->mapServiceForListingCard($s, $locale))->values()->all();
+        $keysetHasMore = $useKeyset && $items->count() > $limit;
+        // Tổng hợp option chỉ cho các dòng của trang hiện tại.
+        $optionStats = $items->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('service_options')
+            ->whereIn('service_id', $items->modelKeys())
+            ->groupBy('service_id')
+            ->selectRaw('service_id, min(price_from) as min_price, count(*) as total')
+            ->get()
+            ->keyBy('service_id');
+        foreach ($items as $item) {
+            $stat = $optionStats->get($item->id);
+            $item->setAttribute('min_option_price', $stat?->min_price);
+            $item->setAttribute('options_count', (int) ($stat?->total ?? 0));
+        }
+        $mappedItems = $items->take($limit)->map(fn (Service $s) => $this->mapServiceForListingCard($s, $locale))->values()->all();
 
         $pagedCount = count($mappedItems);
         $nextOffset = $offset + $pagedCount;
-        $hasMore = $useKeyset
-            ? ($pagedCount >= $limit)
-            : ($nextOffset < $totalCount);
+        $hasMore = $useKeyset ? $keysetHasMore : ($nextOffset < $totalCount);
         $lastItem = end($mappedItems);
         $nextCursor = $lastItem ? (string) ($lastItem['id'] ?? $lastItem['code'] ?? $nextOffset) : null;
 
@@ -2402,6 +2688,27 @@ class ViewDataService
             'next_cursor' => $nextCursor,
             'has_more' => $hasMore,
         ];
+    }
+
+    /**
+     * Lọc dịch vụ theo slug danh mục (cả quan hệ chính và pivot) bằng danh sách ID.
+     *
+     * @param  list<string>  $slugs
+     */
+    protected function whereServiceCategories($query, array $slugs): void
+    {
+        $ids = ServiceCategory::query()->whereIn('slug', $slugs)->pluck('id')->all();
+        $query->where(function ($sq) use ($ids) {
+            if ($ids === []) {
+                $sq->whereRaw('1 = 0');
+
+                return;
+            }
+            $sq->whereIn('services.service_category_id', $ids)
+                ->orWhereIn('services.id', \Illuminate\Support\Facades\DB::table('service_category_service')
+                    ->select('service_id')
+                    ->whereIn('service_category_id', $ids));
+        });
     }
 
     /**
@@ -2501,10 +2808,11 @@ class ViewDataService
      */
     public function mapServiceForListingCard(Service $service, string $locale): array
     {
-        $translation = $service->translations->firstWhere('language_id', 1)
-            ?? ($service->relationLoaded('translations') ? $service->translations->first() : null);
-        $seoTranslation = $service->seoEntry?->translations?->firstWhere('language_id', 1)
-            ?? ($service->relationLoaded('seoEntry') ? $service->seoEntry?->translations?->first() : null);
+        $translation = $service->relationLoaded('translations')
+            ? (LocaleContent::firstTranslation($service->translations, $locale) ?? $service->translations->first())
+            : null;
+        $seoRows = $service->relationLoaded('seoEntry') ? $service->seoEntry?->translations : null;
+        $seoTranslation = $seoRows ? (LocaleContent::firstTranslation($seoRows, $locale) ?? $seoRows->first()) : null;
         $category = $service->relationLoaded('category') ? $service->category : null;
         $cfg = config("services_catalog.clusters.{$service->cluster}", []);
 
@@ -2529,12 +2837,13 @@ class ViewDataService
         }
 
         $slug = $seoTranslation?->slug ?? ($service->code ?? '');
-        $slugFull = $seoTranslation?->slug_full;
-        if (! $slugFull && $category?->slug) {
-            $hubKey = config("services_catalog.clusters.{$service->cluster}.hub_key", 'luu-tru');
-            $slugFull = '/'.ltrim((string) $hubKey, '/').'/'.$category->slug.'/'.$slug;
+        $slugFull = $this->liveSlugFull($seoTranslation);
+        if (! $slugFull) {
+            $hubKey = (string) config("services_catalog.clusters.{$service->cluster}.hub_key", 'stays_hub');
+            $hub = rtrim($this->seoService()->hubSlugFullPath($hubKey, $locale), '/');
+            $slugFull = $category?->slug ? $hub.'/'.$category->slug.'/'.$slug : $hub;
         }
-        $href = $slugFull ? url('/'.ltrim($slugFull, '/')) : url('/'.($service->cluster ?? 'service').'/'.$slug);
+        $href = url(seo_url($slugFull, $locale));
 
         $attrs = is_array($service->attrs) ? $service->attrs : [];
         $propertyType = (string) ($attrs['property_type'] ?? 'hotel');
@@ -2593,7 +2902,7 @@ class ViewDataService
             'clusterIcon' => $cfg['icon'] ?? ($isStay ? 'building' : 'briefcase'),
             'categorySlug' => $category?->slug ?? '',
             'categoryName' => $category?->name ?? '',
-            'countrySlug' => $service->country?->translations?->first()?->slug ?? '',
+            'countrySlug' => $service->country?->translation($locale)?->slug ?? '',
             'location' => $location,
             'places' => array_values(array_filter([$location])),
             'start' => $attrs['from'] ?? '',
@@ -2630,11 +2939,9 @@ class ViewDataService
             ->published()
             ->with([
                 'translations', 'category', 'country.translations',
-                'seoEntry.translations', 'faqs.translations',
-                'mediaAttachments.media',
-                'priceTable.variants.translations',
+                'seoEntry.translations',
                 'priceTable.periods.rates',
-            ])
+            ] + $this->coverOnly())
             ->orderBy('sort')
             ->orderByDesc('id');
 
@@ -2644,7 +2951,7 @@ class ViewDataService
 
         $res = $query->get();
         if ($res->isEmpty()) {
-            return SampleData::services($cluster);
+            return $this->sampleCatalog(fn () => SampleData::services($cluster));
         }
 
         return $res->map(fn (Service $s) => $this->mapService($s, false))->values()->all();
@@ -2652,12 +2959,14 @@ class ViewDataService
 
     public function service(string $slug, ?string $cluster = null): ?array
     {
+        return $this->remember('service:'.$cluster.':'.$slug, fn () => $this->loadService($slug, $cluster));
+    }
+
+    protected function loadService(string $slug, ?string $cluster): ?array
+    {
         $preview = app()->environment('local') && request()?->boolean('preview');
         $ids = $this->languageIdChain();
-
-        $query = Service::query()
-            ->when(! $preview, fn ($q) => $q->published())
-            ->with([
+        $with = [
                 'translations',
                 'category',
                 'country.translations',
@@ -2669,13 +2978,27 @@ class ViewDataService
                 'mediaAttachments.media',
                 'priceTable.variants.translations',
                 'priceTable.periods.rates',
-            ])
-            ->where(function ($q) use ($slug, $ids) {
+            ];
+
+        $routed = $this->routedReference(Service::class, $slug);
+        if ($routed) {
+            return $this->mapService($routed->loadMissing($with), true);
+        }
+
+        $seoIds = $ids === [] ? [] : SeoEntryTranslation::query()
+            ->join('seo_entries as se', 'se.id', '=', 'seo_entry_translations.seo_entry_id')
+            ->where('se.reference_type', (new Service)->getMorphClass())
+            ->whereIn('seo_entry_translations.language_id', $ids)
+            ->where('seo_entry_translations.slug', $slug)
+            ->pluck('se.reference_id')
+            ->all();
+
+        $query = Service::query()
+            ->when(! $preview, fn ($q) => $q->published())
+            ->where(function ($q) use ($slug, $seoIds) {
                 $q->where('code', $slug);
-                if ($ids !== []) {
-                    $q->orWhereHas('seoEntry.translations', fn ($sq) => $sq
-                        ->whereIn('language_id', $ids)
-                        ->where('slug', $slug));
+                if ($seoIds !== []) {
+                    $q->orWhereIn('id', $seoIds);
                 }
             });
 
@@ -2684,47 +3007,19 @@ class ViewDataService
         }
 
         // Nhiều bản draft trùng slug (crawl lại) — ưu tiên published, rồi id mới nhất.
-        $matches = $query->orderByDesc('id')->limit(12)->get();
-        $service = $matches->first(fn (Service $s) => $s->status === 'published')
-            ?? $matches->first();
+        $service = $query
+            ->orderByRaw("status = 'published' desc")
+            ->orderByDesc('id')
+            ->with($with)
+            ->first();
 
         if ($service) {
             return $this->mapService($service, true);
         }
 
-        return SampleData::service($slug, $cluster);
-    }
+        $hasCatalog = Service::query()->published()->when($cluster, fn ($q) => $q->forCluster($cluster))->exists();
 
-    /**
-     * Stamp HTML cache trang chi tiết stay — đổi khi catalog property cập nhật.
-     */
-    public function stayHtmlCacheStamp(string $slug, string $cluster = 'stay'): ?string
-    {
-        $ids = $this->languageIdChain();
-        $query = Service::query()
-            ->published()
-            ->forCluster($cluster)
-            ->where(function ($q) use ($slug, $ids) {
-                $q->where('code', $slug);
-                if ($ids !== []) {
-                    $q->orWhereHas('seoEntry.translations', fn ($sq) => $sq
-                        ->whereIn('language_id', $ids)
-                        ->where('slug', $slug));
-                }
-            });
-        $service = $query->orderByDesc('id')->first(['id', 'stay_property_id', 'updated_at']);
-        if (! $service) {
-            return null;
-        }
-        $propAt = null;
-        if ($service->stay_property_id) {
-            $propAt = \App\Models\StayProperty::query()
-                ->where('id', $service->stay_property_id)
-                ->value('updated_at');
-        }
-        $stamp = $propAt ?: $service->updated_at;
-
-        return $stamp ? 'sp'.(is_string($stamp) ? strtotime($stamp) : $stamp->getTimestamp()) : null;
+        return $hasCatalog ? null : $this->sampleCatalog(fn () => SampleData::service($slug, $cluster), null);
     }
 
     /** @return list<array{q: string, a: string}> */
@@ -2753,16 +3048,19 @@ class ViewDataService
         $seoBody = trim((string) ($cat->seo_body ?: $cat->intro ?? ''));
 
         return [
+            'id' => $cat->id,
             'slug' => $cat->slug,
+            'slugFull' => $this->liveSlugFull($seoTrans),
             'name' => $cat->name,
             'title' => $cat->name,
             'intro' => $subtitle,
             'subtitle' => $subtitle,
             'seoBody' => $seoBody,
             'seoTitle' => apply_site_brand((string) ($seoTrans?->seo_title ?? $cat->name)),
-            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?? $subtitle)),
+            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?: $subtitle)),
             'cluster' => $cat->cluster,
-            'count' => (int) ($cat->services_count ?? $cat->services()->published()->count()),
+            'count' => (int) ($cat->services_count ?? $cat->services()->published()->count())
+                + ($this->unpivotedServiceCounts()[$cat->id] ?? 0),
             'image' => $cardImage,
             'imageHero' => $cat->bannerUrl('lg') ?: $cat->bannerUrl('full') ?: $cardImage,
             'banner' => $cat->bannerUrl('lg') ?: $cat->bannerUrl('full') ?: $cardImage,
@@ -2801,7 +3099,7 @@ class ViewDataService
             'id' => $service->id,
             'categoryId' => $service->service_category_id ? (int) $service->service_category_id : null,
             'slug' => $seoTranslation?->slug ?? ($service->code ?? ''),
-            'slugFull' => $seoTranslation?->slug_full ?? null,
+            'slugFull' => $this->liveSlugFull($seoTranslation),
             'code' => $service->code,
             'title' => $translation?->title ?? '',
             'cluster' => $service->cluster,
@@ -2899,7 +3197,7 @@ class ViewDataService
         $payload['totalRooms'] = isset($attrs['total_rooms']) ? (int) $attrs['total_rooms'] : null;
         $payload['roomsCount'] = $service->relationLoaded('options')
             ? $service->options->count()
-            : null;
+            : (isset($service->options_count) ? (int) $service->options_count : null);
 
         // Giá từ: ưu tiên giá trên Service model, nếu chưa có thì tìm giá thấp nhất từ options (min_option_price) hoặc options đã load
         if ($payload['priceFrom'] === null || $payload['priceFrom'] <= 0) {
@@ -3159,9 +3457,10 @@ class ViewDataService
         }
 
         $itemId = (int) data_get($service->attrs, 'crawl.item_id', 0);
-        $item = $itemId > 0 ? \App\Models\StayCrawlItem::query()->find($itemId) : null;
+        $cols = ['id', 'service_id', 'ai_json'];
+        $item = $itemId > 0 ? \App\Models\StayCrawlItem::query()->find($itemId, $cols) : null;
         if (! $item) {
-            $item = \App\Models\StayCrawlItem::query()->where('service_id', $service->id)->latest('id')->first();
+            $item = \App\Models\StayCrawlItem::query()->where('service_id', $service->id)->latest('id')->first($cols);
         }
 
         return $this->memoCrawlItems[$id] = $item;
@@ -3246,9 +3545,9 @@ class ViewDataService
     {
         $pool = match ($service->cluster) {
             'train' => [
-                ['text' => 'Đặt vé tàu qua :brand rất nhanh, e-ticket rõ ràng và hỗ trợ đổi ngày linh hoạt.', 'author' => 'Anh Tuấn'],
-                ['text' => 'Ghế mềm êm, lên tàu đúng hướng dẫn — tiết kiệm được một đêm khách sạn so với bay.', 'author' => 'Chị Hương'],
-                ['text' => 'Nhân viên tư vấn rõ lịch SE và giao vé tận nơi đúng hẹn.', 'author' => 'Anh Đức'],
+                ['text' => 'Đặt vé qua :brand rất nhanh, vé điện tử rõ ràng và hỗ trợ đổi ngày linh hoạt.', 'author' => 'Anh Tuấn'],
+                ['text' => 'Chỗ ngồi thoải mái, hướng dẫn điểm đón rõ ràng nên chuyến đi rất nhẹ nhàng.', 'author' => 'Chị Hương'],
+                ['text' => 'Nhân viên tư vấn rõ lịch trình và gửi vé đúng hẹn.', 'author' => 'Anh Đức'],
             ],
             'flight' => [
                 ['text' => 'Giá vé máy bay minh bạch, xác nhận nhanh và hỗ trợ chọn giờ bay hợp lịch trình.', 'author' => 'Chị Mai'],
@@ -3333,9 +3632,6 @@ class ViewDataService
             }
         }
 
-        $this->seoService()->ensureHub($hubKey, $this->locale());
-        $this->syncListingHubSeoBodyFromSeed($hubKey, $this->locale());
-
         $page = \App\Models\StaticPage::query()
             ->with(['translations', 'banner', 'cover', 'seoEntry.translations'])
             ->where('template', $cfg['template'])
@@ -3385,41 +3681,6 @@ class ViewDataService
         ];
     }
 
-    /**
-     * Ghi seo_body từ seed vào DB chỉ khi cột đang trống (không cần re-seed full).
-     */
-    protected function syncListingHubSeoBodyFromSeed(string $hubKey, string $locale): void
-    {
-        $cfg = config("seo.hubs.{$hubKey}");
-        if (! is_array($cfg)) {
-            return;
-        }
-        $fromSeed = \App\Support\ListingHubCopy::seoBody($hubKey, $locale);
-        if ($fromSeed === '') {
-            return;
-        }
-
-        $page = \App\Models\StaticPage::query()
-            ->where('template', $cfg['template'])
-            ->first();
-        if (! $page) {
-            return;
-        }
-
-        $languageId = \App\Models\Language::idByCode($locale);
-        if (! $languageId) {
-            return;
-        }
-
-        $trans = $page->translations()->where('language_id', $languageId)->first();
-        // Chỉ soft-fill khi chưa từng set (null). Chuỗi rỗng sau khi admin xoá = cố ý ẩn.
-        if (! $trans || $trans->seo_body !== null) {
-            return;
-        }
-
-        $trans->forceFill(['seo_body' => $fromSeed])->save();
-    }
-
     protected function seoService(): \App\Services\SeoService
     {
         return app(\App\Services\SeoService::class);
@@ -3427,7 +3688,8 @@ class ViewDataService
 
     public function listingFaqs(): array
     {
-        $page = StaticPage::query()->where('template', 'listing_faqs')->first();
+        $page = StaticPage::query()->where('template', 'listing_faqs')->whereHas('faqs')->orderBy('id')->first()
+            ?? StaticPage::query()->where('template', 'listing_faqs')->orderBy('id')->first();
         if ($page) {
             $page->load(['faqs.translations']);
             $faqs = $page->faqs
@@ -3608,12 +3870,317 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return SampleData::footerColumns();
+        return $this->rememberShared('footerColumns', function () {
+            $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
+            $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
+            $columns = [];
+
+            $about = $this->footerCompanyLinks();
+            if ($about !== []) {
+                $columns[] = ['title' => (string) ($seed[0]['title'] ?? $brand), 'links' => $about];
+            }
+
+            [$popularTitle, $popular] = $this->footerPopularLinks();
+            if ($popular !== []) {
+                $columns[] = ['title' => (string) ($seed[1]['title'] ?? $popularTitle), 'links' => $popular];
+            }
+
+            $places = $this->footerPlaceLinks();
+            if ($places !== []) {
+                $columns[] = ['title' => (string) ($seed[2]['title'] ?? 'Điểm đến nổi bật'), 'links' => $places];
+            }
+
+            $guides = $this->footerGuideLinks();
+            if ($guides !== []) {
+                $guideTitle = hub_enabled('guide_hub')
+                    ? (string) ($seed[3]['title'] ?? 'Cẩm nang du lịch')
+                    : 'Dịch vụ';
+                $columns[] = ['title' => $guideTitle, 'links' => $guides];
+            }
+
+            return $columns;
+        });
     }
 
     public function footerSeoLinks(): array
     {
-        return SampleData::footerSeoLinks();
+        return $this->rememberShared('footerSeoLinks', function () {
+            $links = [];
+            $seen = [];
+            $add = function (?array $link) use (&$links, &$seen): void {
+                if ($link === null || isset($seen[$link['url']]) || count($links) >= 8) {
+                    return;
+                }
+                $seen[$link['url']] = true;
+                $links[] = $link;
+            };
+
+            if (hub_enabled('tours_hub')) {
+                $add($this->footerHubLink('tours_hub', (string) ($this->toursHub()['title'] ?? 'Tour trọn gói')));
+            }
+            if (hub_enabled('cruises_hub')) {
+                $add($this->footerHubLink('cruises_hub', (string) ($this->cruisesHub()['title'] ?? 'Du thuyền')));
+            }
+            if (hub_enabled('guide_hub')) {
+                $add($this->footerHubLink('guide_hub', (string) ($this->guideHub()['title'] ?? 'Cẩm nang du lịch')));
+            }
+            foreach ($this->footerClusterLinks() as $link) {
+                $add($link);
+            }
+            foreach ($this->footerGuideLinks() as $link) {
+                $add($link);
+            }
+            $add($this->footerRouteLink('Thiết kế tour riêng', 'customize'));
+            $add($this->footerRouteLink('Video trải nghiệm', 'videos'));
+
+            return $links;
+        });
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    protected function footerCompanyLinks(): array
+    {
+        $links = [];
+        foreach ([
+            ['Về chúng tôi', 'about', null],
+            ['Cảm nhận khách hàng', 'reviews', null],
+            ['Đội ngũ của chúng tôi', 'team', 'team_hub'],
+            ['Thư viện khoảnh khắc', 'gallery', null],
+            ['Nhận báo giá miễn phí', 'customize', null],
+        ] as [$label, $route, $hub]) {
+            if ($hub !== null && ! hub_enabled($hub)) {
+                continue;
+            }
+            $link = $this->footerRouteLink($label, $route);
+            if ($link !== null) {
+                $links[] = $link;
+            }
+        }
+
+        return $links;
+    }
+
+    /** @return array{0: string, 1: list<array{label: string, url: string}>} */
+    protected function footerPopularLinks(): array
+    {
+        if (hub_enabled('tours_hub')) {
+            $links = $this->footerLinksFromItems($this->featuredTours(6), 6);
+            if (count($links) < 4) {
+                $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerPublishedItems('package_tour'), 6), 6);
+            }
+            if ($links !== []) {
+                return ['Tour được yêu thích', $links];
+            }
+        }
+
+        if (hub_enabled('cruises_hub')) {
+            $links = $this->footerLinksFromItems($this->featuredCruises(6), 6);
+            if ($links !== []) {
+                return ['Du thuyền nổi bật', $links];
+            }
+        }
+
+        $services = [];
+        foreach ($this->serviceClusters() as $cluster) {
+            if (($cluster['enabled'] ?? true) === false) {
+                continue;
+            }
+            $services = $this->footerMergeLinks(
+                $services,
+                $this->footerLinksFromItems($this->featuredServices((string) $cluster['code'], 4), 6),
+                6,
+            );
+            if (count($services) >= 4) {
+                break;
+            }
+        }
+
+        return ['Dịch vụ nổi bật', $services];
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    protected function footerPlaceLinks(): array
+    {
+        $links = [];
+        if (hub_enabled('tours_hub')) {
+            $countries = array_values(array_filter(
+                $this->countries(),
+                fn (array $country) => (int) ($country['tourCount'] ?? 0) > 0,
+            ));
+            $links = $this->footerLinksFromItems($countries, 5);
+        }
+        if (count($links) < 3 && hub_enabled('cruises_hub')) {
+            $types = array_values(array_filter(
+                $this->cruiseTypes(),
+                fn (array $type) => (int) ($type['count'] ?? 0) > 0 && filled($type['slugFull'] ?? null),
+            ));
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($types, 5), 5);
+        }
+        if (count($links) < 3) {
+            $links = $this->footerMergeLinks($links, $this->footerClusterLinks(), 5);
+        }
+        if (count($links) < 3 && hub_enabled('guide_hub')) {
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 5), 5);
+        }
+
+        return $links;
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    protected function footerGuideLinks(): array
+    {
+        if (! hub_enabled('guide_hub')) {
+            return [];
+        }
+
+        $links = $this->footerLinksFromItems($this->footerPublishedItems('article'), 5);
+        if (count($links) < 3) {
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 5), 5);
+        }
+
+        return $links;
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    protected function footerClusterLinks(): array
+    {
+        $links = [];
+        $empty = PageSeo::emptyHubs();
+        foreach ($this->serviceClusters() as $cluster) {
+            $hub = (string) ($cluster['hub_key'] ?? '');
+            if ($hub === '' || ($cluster['enabled'] ?? true) === false || in_array($hub, $empty, true)) {
+                continue;
+            }
+            $label = (string) (($cluster['nav_label'] ?? '') ?: ($cluster['label'] ?? ''));
+            $link = $this->footerHubLink($hub, $label);
+            if ($link !== null) {
+                $links[] = $link;
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array{label: string, url: string}>
+     */
+    protected function footerLinksFromItems(array $items, int $limit): array
+    {
+        $links = [];
+        foreach ($items as $item) {
+            $label = trim((string) ($item['title'] ?? $item['name'] ?? ''));
+            $link = $this->footerSlugLink($label, isset($item['slugFull']) ? (string) $item['slugFull'] : null);
+            if ($link === null) {
+                continue;
+            }
+            $links[] = $link;
+            if (count($links) >= $limit) {
+                break;
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * @param  list<array{label: string, url: string}>  $base
+     * @param  list<array{label: string, url: string}>  $extra
+     * @return list<array{label: string, url: string}>
+     */
+    protected function footerMergeLinks(array $base, array $extra, int $limit): array
+    {
+        $seen = array_fill_keys(array_column($base, 'url'), true);
+        foreach ($extra as $link) {
+            if (isset($seen[$link['url']])) {
+                continue;
+            }
+            $seen[$link['url']] = true;
+            $base[] = $link;
+            if (count($base) >= $limit) {
+                break;
+            }
+        }
+
+        return $base;
+    }
+
+    /** @return list<array{title: string, slugFull: ?string}> */
+    protected function footerPublishedItems(string $type): array
+    {
+        $model = $type === 'article' ? Article::class : Package::class;
+        $query = $model::query()->published();
+        $type === 'article'
+            ? $query->orderByDesc('published_at')
+            : $query->where('type', $type === 'package_cruise' ? Package::TYPE_CRUISE : Package::TYPE_TOUR)->orderBy('sort');
+
+        return $query
+            ->with([
+                'translations' => fn ($q) => $q->select(['id', $type === 'article' ? 'article_id' : 'package_id', 'language_id', 'title']),
+                'seoEntry.translations',
+            ])
+            ->limit(8)
+            ->get()
+            ->map(fn (Model $m) => [
+                'title' => (string) ($m->translation($this->locale())?->title ?? ''),
+                'slugFull' => $this->liveSlugFull($m->seoEntry?->translation($this->locale())),
+            ])
+            ->all();
+    }
+
+    /** @return array{label: string, url: string}|null */
+    protected function footerHubLink(string $hubKey, string $label): ?array
+    {
+        if ($label === '' || ! hub_enabled($hubKey) || in_array($hubKey, PageSeo::emptyHubs(), true)) {
+            return null;
+        }
+
+        return $this->footerSlugLink($label, app(SeoService::class)->hubSlugFullPath($hubKey, $this->locale()));
+    }
+
+    /** @return array{label: string, url: string}|null */
+    protected function footerSlugLink(string $label, ?string $slugFull): ?array
+    {
+        $slugFull = ltrim((string) $slugFull, '/');
+        if ($label === '' || $slugFull === '' || str_starts_with($slugFull, '__')) {
+            return null;
+        }
+
+        return $this->footerResolvedLink($label, url(seo_url($slugFull)));
+    }
+
+    /** @return array{label: string, url: string}|null */
+    protected function footerRouteLink(string $label, string $route): ?array
+    {
+        try {
+            $url = locale_route($route);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $this->footerResolvedLink($label, $url);
+    }
+
+    /** @return array{label: string, url: string}|null */
+    protected function footerResolvedLink(string $label, string $url): ?array
+    {
+        if ($label === '' || $url === '' || $url === url('/')) {
+            return null;
+        }
+        $resolver = app(InternalLinkResolver::class);
+        if ($resolver->available()) {
+            $resolved = $resolver->resolve($url, true);
+            if ($resolved === null || ! $resolver->isTranslated($resolved)) {
+                return null;
+            }
+            $ref = $resolver->referenceFor($resolved);
+            if ($ref !== null && PageSeo::isEmptyListing($ref[0], $ref[1])) {
+                return null;
+            }
+            $url = $resolved;
+        }
+
+        return ['label' => $label, 'url' => $url];
     }
 
     protected function packageQuery(string $type)
@@ -3638,6 +4205,25 @@ class ViewDataService
             ]);
     }
 
+    /** Listing: đủ field cho card + bộ lọc, bỏ itinerary/FAQ/gallery. */
+    protected function packageListingQuery(string $type)
+    {
+        return Package::query()
+            ->published()
+            ->where('type', $type)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->with([
+                'translations',
+                'country.translations',
+                'countries.translations',
+                'travelStyles',
+                'categories.translations',
+                'seoEntry.translations',
+                'priceTable.periods.rates',
+            ] + $this->coverOnly());
+    }
+
     /** Eager-load tối thiểu cho card compact / related — không itinerary/FAQ/price table. */
     protected function packageCardQuery(string $type)
     {
@@ -3651,9 +4237,8 @@ class ViewDataService
                 'country.translations',
                 'countries.translations',
                 'travelStyles',
-                'mediaAttachments.media',
                 'seoEntry.translations',
-            ]);
+            ] + $this->coverOnly());
     }
 
     /** @var array<string, string>|null */
@@ -3706,7 +4291,7 @@ class ViewDataService
         $data = [
             'id' => $package->id,
             'slug' => $seoTranslation?->slug ?? '',
-            'slugFull' => $seoTranslation?->slug_full ?? null,
+            'slugFull' => $this->liveSlugFull($seoTranslation),
             'title' => $translation?->title ?? '',
             'countrySlug' => $primarySlug,
             'country' => $countryTranslation?->name ?? '',
@@ -3772,17 +4357,38 @@ class ViewDataService
             ]);
     }
 
+    protected function articleCardQuery()
+    {
+        return Article::query()
+            ->published()
+            // Bài đã mất URL SEO (orphaned/trashed) không đưa vào danh sách.
+            ->whereDoesntHave('seoEntry', fn ($q) => $q->whereDoesntHave('translations', fn ($t) => $t->where('status', 'published')))
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->with([
+                'translations' => fn ($q) => $q->select(['id', 'article_id', 'language_id', 'title', 'excerpt']),
+                'country.translations',
+                'blogCategory.translations',
+                'blogCategory.country.translations',
+                'contentTypeTags.translations',
+                'seoEntry.translations',
+            ] + $this->coverOnly());
+    }
+
     protected function findCountryBySlug(string $slug): ?Country
     {
         $ids = $this->languageIdChain();
-        if ($ids === []) {
+        if ($ids === [] || $slug === '') {
             return null;
         }
 
-        return Country::query()
+        return $this->remember('countryModel:'.$slug, fn () => Country::query()
             ->with('translations')
-            ->whereHas('translations', fn ($q) => $q->whereIn('language_id', $ids)->where('slug', $slug))
-            ->first();
+            ->where(function ($q) use ($ids, $slug) {
+                $q->whereHas('translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $slug))
+                    ->orWhereHas('seoEntry.translations', fn ($t) => $t->whereIn('language_id', $ids)->where('slug', $slug));
+            })
+            ->first());
     }
 
     protected function findPackageBySlug(string $slug, string $type): ?Package
@@ -3790,6 +4396,11 @@ class ViewDataService
         $ids = $this->languageIdChain();
         if ($ids === []) {
             return null;
+        }
+
+        $routed = $this->routedReference(Package::class, $slug);
+        if ($routed) {
+            return $this->packageQuery($type)->find($routed->getKey());
         }
 
         return $this->packageQuery($type)
@@ -3804,6 +4415,11 @@ class ViewDataService
         $ids = $this->languageIdChain();
         if ($ids === []) {
             return null;
+        }
+
+        $routed = $this->routedReference(Article::class, $slug);
+        if ($routed) {
+            return $this->articleQuery()->find($routed->getKey());
         }
 
         return $this->articleQuery()
@@ -3839,11 +4455,13 @@ class ViewDataService
         }
 
         if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) {
-            return $url;
+            return internal_links()->resolve($url, true);
         }
 
         if (str_starts_with($url, '/')) {
-            return url($url);
+            $resolved = internal_links()->resolve($url, true);
+
+            return $resolved !== null ? url($resolved) : null;
         }
 
         return $url;
@@ -3863,7 +4481,7 @@ class ViewDataService
             'titleAccent' => $translation?->title_accent,
             'description' => $translation?->description,
             'buttonLabel' => $translation?->button_label,
-            'linkUrl' => $slide->link_url,
+            'linkUrl' => $this->resolveCtaUrl($slide->link_url),
             'textAlign' => $slide->text_align,
         ];
     }
@@ -3876,18 +4494,17 @@ class ViewDataService
         $listingBanner = $country->listingBannerUrl('lg')
             ?: $country->listingBannerUrl('full');
 
+        $seoTrans = $country->seoEntry?->translation($this->locale());
+
         return [
+            'id' => (int) $country->id,
             'slug' => $translation?->slug ?? '',
+            'slugFull' => $this->liveSlugFull($seoTrans),
             'name' => $translation?->name ?? '',
+            'seoTitle' => apply_site_brand((string) ($seoTrans?->seo_title ?? '')),
+            'seoDescription' => apply_site_brand((string) ($seoTrans?->seo_description ?: ($translation?->tagline ?? ''))),
             'size' => $country->home_grid_size === 'large' ? 'large' : 'normal',
-            'tourCount' => Package::query()
-                ->published()
-                ->tours()
-                ->where(function ($q) use ($country) {
-                    $q->where('country_id', $country->id)
-                        ->orWhereHas('countries', fn ($c) => $c->where('countries.id', $country->id));
-                })
-                ->count(),
+            'tourCount' => $this->tourCountsByCountry()[$country->id] ?? 0,
             'tagline' => $translation?->tagline ?? '',
             'subtitle' => $translation?->tagline ?? '',
             'seoBody' => trim((string) ($translation?->long_form_content ?? $translation?->intro_text ?? '')),
@@ -3900,7 +4517,32 @@ class ViewDataService
         ];
     }
 
-    protected function mapPackage(Package $package, bool $isCruise = false): array
+    /** @return array<int, int> */
+    protected function tourCountsByCountry(): array
+    {
+        return $this->remember('tourCounts', function () {
+            $tours = Package::query()->published()->tours()->pluck('country_id', 'id');
+            if ($tours->isEmpty()) {
+                return [];
+            }
+            $pairs = [];
+            foreach ($tours as $id => $countryId) {
+                if ($countryId) {
+                    $pairs[(int) $countryId][(int) $id] = true;
+                }
+            }
+            $pivot = \Illuminate\Support\Facades\DB::table('package_country')
+                ->whereIn('package_id', $tours->keys()->all())
+                ->get(['package_id', 'country_id']);
+            foreach ($pivot as $row) {
+                $pairs[(int) $row->country_id][(int) $row->package_id] = true;
+            }
+
+            return array_map('count', $pairs);
+        });
+    }
+
+    protected function mapPackage(Package $package, bool $isCruise = false, bool $isDetail = true): array
     {
         $translation = $package->translation($this->locale());
         $countryTranslation = $package->country?->translation($this->locale());
@@ -3934,7 +4576,7 @@ class ViewDataService
         $data = [
             'id' => $package->id,
             'slug' => $seoTranslation?->slug ?? '',
-            'slugFull' => $seoTranslation?->slug_full ?? null,
+            'slugFull' => $this->liveSlugFull($seoTranslation),
             'title' => $translation?->title ?? '',
             'countrySlug' => $primarySlug,
             'countrySlugs' => $countrySlugs,
@@ -3974,7 +4616,7 @@ class ViewDataService
             'end' => $translation?->end_location ?? '',
             'highlightsIntro' => $translation?->highlights_intro ?? '',
             'highlights' => $translation?->highlight_bullets ?? [],
-            'itinerary' => $package->itineraryDays->map(fn ($day) => [
+            'itinerary' => ! $isDetail ? [] : $package->itineraryDays->map(fn ($day) => [
                 'day' => $day->day_number,
                 'title' => $day->title,
                 'meals' => $day->meals_included,
@@ -3985,12 +4627,12 @@ class ViewDataService
             'inclusions' => $translation?->inclusions ?? [],
             'exclusions' => $translation?->exclusions ?? [],
             'notes' => $translation?->notes ?? [],
-            'faqs' => $package->faqs->where('is_active', true)->map(fn (Faq $faq) => [
+            'faqs' => ! $isDetail ? [] : $package->faqs->where('is_active', true)->map(fn (Faq $faq) => [
                 'q' => apply_site_brand($faq->question),
                 'a' => apply_site_brand($faq->answer),
             ])->values()->all(),
-            'gallery' => $this->mapGalleryAttachments($package),
-            'galleryCount' => $this->galleryAttachmentCount($package),
+            'gallery' => $isDetail ? $this->mapGalleryAttachments($package) : [],
+            'galleryCount' => $isDetail ? $this->galleryAttachmentCount($package) : 0,
         ];
 
         if ($isCruise) {
@@ -4002,17 +4644,17 @@ class ViewDataService
             $data['nightsOnBoard'] = $package->nights_on_board;
         }
 
-        return $this->attachPriceTable($data, $package);
+        return $this->attachPriceTable($data, $package, $isDetail);
     }
 
-    protected function mapArticle(Article $article): array
+    protected function mapArticle(Article $article, bool $isDetail = true): array
     {
         $translation = $article->translation($this->locale());
         $country = $article->country ?? $article->blogCategory?->country;
         $countryTranslation = $country?->translation($this->locale());
         $categoryTranslation = $article->blogCategory?->translation($this->locale());
         $seoTranslation = $article->seoEntry?->translation($this->locale());
-        $content = $translation?->content ?? [];
+        $content = $isDetail ? ($translation?->content ?? []) : [];
         if (is_string($content)) {
             $trimmed = trim($content);
             if ($trimmed !== '' && ($trimmed[0] === '[' || $trimmed[0] === '{')) {
@@ -4028,12 +4670,23 @@ class ViewDataService
         }
 
         $title = $translation?->title ?? '';
-        $content = is_array($content) ? $this->stripDuplicateArticleTitleHeadings($content, $title) : [];
+        $content = is_array($content) ? $this->stripDuplicateArticleTitleHeadings($content, (string) $title) : [];
+        foreach ($content as $i => $block) {
+            if (! is_array($block) || ! is_string($block['type'] ?? null)) {
+                unset($content[$i]);
+
+                continue;
+            }
+            if (in_array($block['type'], ['h2', 'h3'], true) && blank($block['id'] ?? null)) {
+                $content[$i]['id'] = \Illuminate\Support\Str::slug(strip_tags((string) ($block['text'] ?? ''))) ?: 'muc-'.$i;
+            }
+        }
+        $content = array_values($content);
 
         return [
             'id' => $article->id,
             'slug' => $seoTranslation?->slug ?? '',
-            'slugFull' => $seoTranslation?->slug_full ?? null,
+            'slugFull' => $this->liveSlugFull($seoTranslation),
             'title' => $title,
             'countrySlug' => $countryTranslation?->slug ?? '',
             'country' => $countryTranslation?->name ?? '',
@@ -4052,11 +4705,11 @@ class ViewDataService
             'imageDetail' => $article->coverUrl('lg'),
             'imageDetailSrcset' => $article->coverSrcset(),
             'content' => $content,
-            'faqs' => $article->faqs->where('is_active', true)->map(fn (Faq $faq) => [
+            'faqs' => ! $isDetail ? [] : $article->faqs->where('is_active', true)->map(fn (Faq $faq) => [
                 'q' => apply_site_brand($faq->question),
                 'a' => apply_site_brand($faq->answer),
             ])->values()->all(),
-            ...$this->mapArticleGalleryPayload($article, $content),
+            ...($isDetail ? $this->mapArticleGalleryPayload($article, $content) : ['gallery' => [], 'galleryCount' => 0]),
         ];
     }
 
@@ -4265,8 +4918,10 @@ class ViewDataService
         return $out;
     }
 
-    protected function formatDuration(int $days, int $nights): string
+    protected function formatDuration(?int $days, ?int $nights): string
     {
+        $days = (int) $days;
+        $nights = (int) $nights;
         return "{$days} ngày {$nights} đêm";
     }
 

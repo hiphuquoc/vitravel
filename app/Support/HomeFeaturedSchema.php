@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use Illuminate\Support\Facades\Schema;
-
 /** Guard khi migration featured chưa chạy — tránh 500 làm trống trang / admin. */
 final class HomeFeaturedSchema
 {
     public static function has(string $table): bool
     {
-        return Schema::hasTable($table);
+        return SchemaMemo::hasTable($table);
     }
 
     public static function hasServices(): bool

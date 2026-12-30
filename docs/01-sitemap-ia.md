@@ -12,7 +12,7 @@ Header public ViTravel **khác** bản autourasia.it khảo sát: nav chính g�
 Trang chủ (logo)
 Điểm đến ▾          → mega menu quốc gia tour (/tours/…)
 Du thuyền ▾           → mega menu loại cruise (/cruises/…)
-Tàu ▾                 → cụm train   (hub /ve-tau-cao-toc)
+Di chuyển ▾           → cụm train   (hub /ve-tau-cao-toc)
 Máy bay ▾             → cụm flight  (hub /ve-may-bay)
 Lưu trú ▾             → cụm stay    (hub /luu-tru)
 Vui chơi ▾            → cụm experience (hub /ve-vui-choi)
@@ -24,7 +24,9 @@ Dịch vụ ▾             → cụm other   (hub /dich-vu-khac)
 
 Mỗi cụm dịch vụ: link hub + danh sách `service_category` con (count badge). Cẩm nang / About / Contact **không** còn trên hàng nav chính — gom vào `.header-more-btn` + `.header-more-panel`. Mobile: cùng cấu trúc trong drawer.
 
-Config nav: `config/services_catalog.php` (`clusters`, `hub_to_cluster`); label hiển thị từ seed `service_clusters`.
+Config nav: `config/services_catalog.php` (`clusters`, `hub_to_cluster`); label hiển thị lấy từ menu của dự án hoặc seed `service_clusters`.
+
+Cấu trúc hub cố định cho mọi dự án. Hub đã tắt bị ẩn khỏi menu. Cụm dịch vụ có nội dung nhưng không có mục riêng trên thanh menu được đưa vào menu Dịch vụ. Chi tiết: [`19-hub-structure.md`](19-hub-structure.md).
 
 **Tham khảo autourasia.it (khảo sát gốc):**
 
@@ -177,12 +179,13 @@ Theo ảnh thực tế (`trang-chu.png`, `lien-he-contact.png`), footer gồm 2 
 - Địa chỉ 3 văn phòng cạnh nhau theo cột: Hanoi, Ho Chi Minh City, Siem Reap
 
 **Tầng 2 — Footer chính** (nền đen/xám đậm):
-- 4 cột menu cố định:
-  1. **Autour Asia**: Chi siamo / Testimonianze / I clienti parlano di noi / Il nostro team / Richiedi preventivo gratuito
-  2. **Tour altamente consigliati**: 10/15 giorni in Vietnam, 2/3 settimane in Vietnam
-  3. **Le migliori destinazioni**: Baia di Halong, Ninh Binh, Sapa, Pu Luong, Hoi An, Delta del Mekong
-  4. **Cose da sapere**: Quanto costa Vietnam 10 giorni, Vietnam cosa vedere in 15 giorni, Quanto costa Vietnam 2 settimane
-- **Hàng link SEO rời** bên dưới 4 cột (không có tiêu đề, chỉ 1 dòng/2 dòng link cách nhau bằng "|"): "Cosa fare a Bali | Blog di viaggio Vietnam | Blog di viaggio Cambogia | Blog di viaggio Laos | Blog di viaggio Thailandia | Cosa fare a Saigon | Cosa fare a Bangkok | Cosa fare a Hanoi | Visita a Koh Phi Phi | Cosa fare a Vientiane" — đây chính là block internal-linking SEO đậm đặc, nên biến thành field CMS có thể chỉnh sửa được (không hard-code).
+- 4 cột menu:
+  1. **Giới thiệu**: Về chúng tôi, cảm nhận, đội ngũ, thư viện, báo giá
+  2. **Tour hoặc sản phẩm nổi bật**: tour đang xuất bản; nếu dự án không có tour thì dùng du thuyền hoặc dịch vụ
+  3. **Điểm đến**: điểm đến có tour; nếu thiếu thì dùng loại du thuyền hoặc cụm dịch vụ đang có nội dung
+  4. **Cẩm nang**: bài viết đang xuất bản
+- Tiêu đề cột lấy từ seed của dự án. Liên kết lấy từ `slug_full` đang sống, không dùng slug viết cứng.
+- **Hàng link SEO rời** bên dưới 4 cột: hub tour, du thuyền, cẩm nang và các cụm dịch vụ đang bật và có nội dung, kèm trang thiết kế tour và video.
 - Copyright + social icons (Facebook, YouTube, Instagram, TikTok) + badge DMCA
 
 **Floating/Sticky elements (không nằm trong footer nhưng luôn hiển thị)**:

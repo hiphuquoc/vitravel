@@ -294,7 +294,12 @@ class PriceTableService
 
     public function minAmount(Model $priceable): ?float
     {
-        $table = $this->loadTable($priceable);
+        if ($priceable->relationLoaded('priceTable')) {
+            $table = $priceable->priceTable;
+            $table?->loadMissing('periods.rates');
+        } else {
+            $table = $this->loadTable($priceable);
+        }
         if (! $table) {
             return null;
         }
@@ -302,7 +307,7 @@ class PriceTableService
         $today = Carbon::today();
         $min = null;
         foreach ($table->periods as $period) {
-            if (! $period->is_active || $period->ends_on->lt($today)) {
+            if (! $period->is_active || ($period->ends_on && $period->ends_on->lt($today))) {
                 continue;
             }
             foreach ($period->rates as $rate) {
@@ -320,8 +325,11 @@ class PriceTableService
             return null;
         }
 
-        if ($priceable->relationLoaded('priceTable') && $priceable->priceTable) {
+        if ($priceable->relationLoaded('priceTable')) {
             $table = $priceable->priceTable;
+            if (! $table) {
+                return null;
+            }
             if (! $table->relationLoaded('variants')) {
                 $table->load(['variants.translations', 'periods.rates']);
             }

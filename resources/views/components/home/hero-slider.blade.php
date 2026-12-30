@@ -6,6 +6,8 @@
     $firstImage = $firstSlide['image'] ?? null;
     $firstImageMobile = $firstSlide['imageMobile'] ?? null;
     $firstSrcset = $firstSlide['imageSrcset'] ?? null;
+    $h1Index = collect($slides)->search(fn ($s) => filled($s['title'] ?? null) || filled($s['titleAccent'] ?? null));
+    page_seo()->image($firstImage);
 
     $durationOptions = [
         ['value' => '', 'label' => 'Bao lâu cũng được'],
@@ -23,6 +25,7 @@
 @if (filled($firstImage))
     @push('head')
         <link rel="preload" as="image" href="{{ $firstImage }}"
+            @if (filled($firstImageMobile)) media="(min-width: 769px)" @endif
             @if (filled($firstSrcset)) imagesrcset="{{ $firstSrcset }}" imagesizes="100vw" @endif
             fetchpriority="high">
         @if (filled($firstImageMobile))
@@ -42,6 +45,9 @@
     @keydown.arrow-left.prevent="if (total > 1) goPrev()"
     @keydown.arrow-right.prevent="if (total > 1) goNext()"
 >
+    @if ($slideCount > 0 && $h1Index === false)
+        <h1 class="sr-only">{{ seo_home_title() }}</h1>
+    @endif
     <div class="hero-slider-stage relative w-full overflow-hidden">
         @forelse ($slides as $index => $slide)
             @php
@@ -117,12 +123,13 @@
                             'text-center' => ($slide['textAlign'] ?? 'center') === 'center',
                         ])>
                             @if ($slide['title'] || $slide['titleAccent'])
-                                <h1>
+                                @php $headingTag = $index === $h1Index ? 'h1' : 'div'; @endphp
+                                <{{ $headingTag }}>
                                     @if ($slide['title'])<span class="hero-slide-title max-line-1">{{ $slide['title'] }}</span>@endif
                                     @if ($slide['titleAccent'])
                                         <span class="hero-slide-accent max-line-1">{{ $slide['titleAccent'] }}</span>
                                     @endif
-                                </h1>
+                                </{{ $headingTag }}>
                             @endif
                             @if ($slide['description'])
                                 <p class="hero-slide-desc max-line-2">{{ $slide['description'] }}</p>
@@ -194,10 +201,10 @@
         @endif
     </div>
 
-    @if ($destinationOptions)
+    @if ($destinationOptions && hub_enabled('tours_hub'))
         <div class="container-site">
             <form
-                action="{{ locale_route('tours.index', 'viet-nam') }}"
+                action="{{ locale_route('tours.hub') }}"
                 method="get"
                 class="hero-search card"
                 aria-label="Tìm tour nhanh"
