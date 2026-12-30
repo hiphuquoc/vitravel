@@ -81,7 +81,7 @@
                                                 @if (filled($link['image'] ?? null))
                                                     <x-img :src="$link['image']"
                                                         :srcset="$link['imageSrcset'] ?? null"
-                                                        sizes="72px"
+                                                        sizes="96px"
                                                         alt=""
                                                         width="72"
                                                         height="54" />

@@ -12341,12 +12341,17 @@ body.is-mobileNavOpen {
 }
 
 .footer-seo__inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
     font-size: var(--fs-body);
     line-height: var(--lh-body);
     color: rgb(168 162 158);
 }
 
 .footer-seo__inner a {
+    white-space: nowrap;
     transition: color 0.2s ease;
 }
 

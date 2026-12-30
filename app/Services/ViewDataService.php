@@ -3870,7 +3870,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v2', function () {
+        return $this->rememberShared('footerColumns.v3', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -3904,7 +3904,7 @@ class ViewDataService
 
     public function footerSeoLinks(): array
     {
-        return $this->rememberShared('footerSeoLinks', function () {
+        return $this->rememberShared('footerSeoLinks.v2', function () {
             $links = [];
             $seen = [];
             $add = function (?array $link) use (&$links, &$seen): void {
@@ -3925,9 +3925,6 @@ class ViewDataService
                 $add($this->footerHubLink('guide_hub', (string) ($this->guideHub()['title'] ?? 'Cẩm nang du lịch')));
             }
             foreach ($this->footerClusterLinks() as $link) {
-                $add($link);
-            }
-            foreach ($this->footerGuideLinks() as $link) {
                 $add($link);
             }
             $add($this->footerRouteLink('Thiết kế tour riêng', 'customize'));
@@ -4114,7 +4111,7 @@ class ViewDataService
     /** @param  array<string, mixed>  $item */
     protected function footerItemMeta(array $item): string
     {
-        $duration = trim((string) ($item['duration'] ?? ''));
+        $duration = $this->footerDurationMeta($item);
         if ($duration !== '') {
             return $duration;
         }
@@ -4129,7 +4126,32 @@ class ViewDataService
             return $count.' lựa chọn';
         }
 
-        return trim((string) ($item['category'] ?? $item['country'] ?? ''));
+        $category = trim((string) ($item['category'] ?? ''));
+        if ($category !== '') {
+            return $category;
+        }
+
+        return trim((string) ($item['publishedAt'] ?? $item['country'] ?? ''));
+    }
+
+    /** @param  array<string, mixed>  $item */
+    protected function footerDurationMeta(array $item): string
+    {
+        $duration = trim((string) ($item['duration'] ?? ''));
+        $days = isset($item['days']) ? (int) $item['days'] : 0;
+        $nights = null;
+        if (preg_match('/(\d+)\s*ngày(?:\s+(\d+)\s*đêm)?/u', $duration, $match) === 1) {
+            $days = $days > 0 ? $days : (int) $match[1];
+            $nights = isset($match[2]) ? (int) $match[2] : null;
+        }
+        if ($days <= 0) {
+            return $duration;
+        }
+        if ($nights === null || $nights <= 0 || $nights > $days) {
+            return $days === 1 ? 'Trong ngày' : $days.' ngày';
+        }
+
+        return $days.' ngày '.$nights.' đêm';
     }
 
     /**
@@ -4184,7 +4206,9 @@ class ViewDataService
                 ];
                 if ($type === 'article') {
                     $row['category'] = (string) ($m->blogCategory?->translation($this->locale())?->name ?? $m->blogCategory?->name ?? '');
+                    $row['publishedAt'] = optional($m->published_at)?->format('d/m/Y') ?? '';
                 } else {
+                    $row['days'] = $m->duration_days;
                     $row['duration'] = $this->formatDuration($m->duration_days, $m->duration_nights);
                 }
 
