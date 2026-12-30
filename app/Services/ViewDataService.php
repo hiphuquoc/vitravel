@@ -3873,7 +3873,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v6', function () {
+        return $this->rememberShared('footerColumns.v7', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -4224,8 +4224,15 @@ class ViewDataService
         }
         foreach ($missing as $index => $countryId) {
             $picked = null;
+            $candidates = $covers[$countryId] ?? [];
+            $needles = $this->footerPlaceNeedles((string) ($places[$index]['name'] ?? $places[$index]['title'] ?? ''));
+            usort($candidates, function (array $a, array $b) use ($needles) {
+                $score = fn (array $row) => ($this->footerTitleMatches($needles, (string) ($row['title'] ?? '')) ? 2 : 0) + (! empty($row['primary']) ? 1 : 0);
+
+                return $score($b) <=> $score($a);
+            });
             foreach ([false, true] as $allowReserved) {
-                foreach ($covers[$countryId] ?? [] as $cover) {
+                foreach ($candidates as $cover) {
                     $url = (string) ($cover['image'] ?? '');
                     if ($url === '' || (! $allowReserved && isset($used[$url]))) {
                         continue;
@@ -4260,7 +4267,7 @@ class ViewDataService
 
     /**
      * @param  list<int>  $countryIds
-     * @return array<int, list<array{image: string, imageSrcset: ?string, primary: bool}>>
+     * @return array<int, list<array{image: string, imageSrcset: ?string, primary: bool, title: string}>>
      */
     protected function footerTourCoversByCountry(array $countryIds): array
     {
@@ -4277,6 +4284,7 @@ class ViewDataService
                     ->orWhereHas('countries', fn ($rel) => $rel->whereIn('countries.id', $countryIds));
             })
             ->with([
+                'translations',
                 'countries',
                 'mediaAttachments' => fn ($query) => $query->whereIn('role', ['cover', 'gallery'])->with('media')->orderBy('sort'),
             ])
@@ -4291,6 +4299,7 @@ class ViewDataService
             if ($images === []) {
                 continue;
             }
+            $title = (string) ($package->translation($this->locale())?->title ?? '');
             $ids = $package->countries->pluck('id')->map(fn ($id) => (int) $id)->all();
             $ids[] = (int) $package->country_id;
             foreach (array_unique($ids) as $id) {
@@ -4298,17 +4307,42 @@ class ViewDataService
                     continue;
                 }
                 foreach ($images as $image) {
-                    $covers[$id][] = $image + ['primary' => (int) $package->country_id === $id];
+                    $covers[$id][] = $image + [
+                        'primary' => (int) $package->country_id === $id,
+                        'title' => $title,
+                    ];
                 }
             }
         }
 
-        foreach ($covers as $id => $rows) {
-            usort($rows, fn (array $a, array $b) => ((int) $b['primary']) <=> ((int) $a['primary']));
-            $covers[$id] = $rows;
+        return $covers;
+    }
+
+    /** @return list<string> */
+    protected function footerPlaceNeedles(string $name): array
+    {
+        $needles = [];
+        foreach (preg_split('/[—–\-\(\)\|\/]/u', mb_strtolower($name)) ?: [] as $part) {
+            $part = trim($part);
+            if (mb_strlen($part) >= 4) {
+                $needles[] = $part;
+            }
         }
 
-        return $covers;
+        return $needles;
+    }
+
+    /** @param  list<string>  $needles */
+    protected function footerTitleMatches(array $needles, string $title): bool
+    {
+        $title = mb_strtolower($title);
+        foreach ($needles as $needle) {
+            if ($needle !== '' && str_contains($title, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
