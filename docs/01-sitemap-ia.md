@@ -184,6 +184,7 @@ Theo ảnh thực tế (`trang-chu.png`, `lien-he-contact.png`), footer gồm 2 
   2. **Tour hoặc sản phẩm nổi bật**: tour đang xuất bản; nếu dự án không có tour thì dùng du thuyền hoặc dịch vụ
   3. **Điểm đến**: điểm đến có tour; nếu thiếu thì dùng loại du thuyền hoặc cụm dịch vụ đang có nội dung
   4. **Cẩm nang**: bài viết đang xuất bản
+- Ba cột nội dung hiển thị ảnh thu nhỏ, tiêu đề tối đa 2 dòng và một dòng phụ (thời lượng, số tour hoặc chuyên mục). Cột giới thiệu giữ dạng liên kết chữ.
 - Tiêu đề cột lấy từ seed của dự án. Liên kết lấy từ `slug_full` đang sống, không dùng slug viết cứng.
 - **Hàng link SEO rời** bên dưới 4 cột: hub tour, du thuyền, cẩm nang và các cụm dịch vụ đang bật và có nội dung, kèm trang thiết kế tour và video.
 - Copyright + social icons (Facebook, YouTube, Instagram, TikTok) + badge DMCA

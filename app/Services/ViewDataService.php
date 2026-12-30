@@ -3870,24 +3870,24 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns', function () {
+        return $this->rememberShared('footerColumns.v2', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
 
             $about = $this->footerCompanyLinks();
             if ($about !== []) {
-                $columns[] = ['title' => (string) ($seed[0]['title'] ?? $brand), 'links' => $about];
+                $columns[] = ['title' => (string) ($seed[0]['title'] ?? $brand), 'links' => $about, 'variant' => 'list'];
             }
 
             [$popularTitle, $popular] = $this->footerPopularLinks();
             if ($popular !== []) {
-                $columns[] = ['title' => (string) ($seed[1]['title'] ?? $popularTitle), 'links' => $popular];
+                $columns[] = ['title' => (string) ($seed[1]['title'] ?? $popularTitle), 'links' => $popular, 'variant' => 'media'];
             }
 
             $places = $this->footerPlaceLinks();
             if ($places !== []) {
-                $columns[] = ['title' => (string) ($seed[2]['title'] ?? 'Điểm đến nổi bật'), 'links' => $places];
+                $columns[] = ['title' => (string) ($seed[2]['title'] ?? 'Điểm đến nổi bật'), 'links' => $places, 'variant' => 'media'];
             }
 
             $guides = $this->footerGuideLinks();
@@ -3895,7 +3895,7 @@ class ViewDataService
                 $guideTitle = hub_enabled('guide_hub')
                     ? (string) ($seed[3]['title'] ?? 'Cẩm nang du lịch')
                     : 'Dịch vụ';
-                $columns[] = ['title' => $guideTitle, 'links' => $guides];
+                $columns[] = ['title' => $guideTitle, 'links' => $guides, 'variant' => 'media'];
             }
 
             return $columns;
@@ -3964,9 +3964,9 @@ class ViewDataService
     protected function footerPopularLinks(): array
     {
         if (hub_enabled('tours_hub')) {
-            $links = $this->footerLinksFromItems($this->featuredTours(6), 6);
+            $links = $this->footerLinksFromItems($this->featuredTours(4), 4);
             if (count($links) < 4) {
-                $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerPublishedItems('package_tour'), 6), 6);
+                $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerPublishedItems('package_tour'), 4), 4);
             }
             if ($links !== []) {
                 return ['Tour được yêu thích', $links];
@@ -3974,7 +3974,7 @@ class ViewDataService
         }
 
         if (hub_enabled('cruises_hub')) {
-            $links = $this->footerLinksFromItems($this->featuredCruises(6), 6);
+            $links = $this->footerLinksFromItems($this->featuredCruises(4), 4);
             if ($links !== []) {
                 return ['Du thuyền nổi bật', $links];
             }
@@ -3987,8 +3987,8 @@ class ViewDataService
             }
             $services = $this->footerMergeLinks(
                 $services,
-                $this->footerLinksFromItems($this->featuredServices((string) $cluster['code'], 4), 6),
-                6,
+                $this->footerLinksFromItems($this->featuredServices((string) $cluster['code'], 4), 4),
+                4,
             );
             if (count($services) >= 4) {
                 break;
@@ -4007,20 +4007,20 @@ class ViewDataService
                 $this->countries(),
                 fn (array $country) => (int) ($country['tourCount'] ?? 0) > 0,
             ));
-            $links = $this->footerLinksFromItems($countries, 5);
+            $links = $this->footerLinksFromItems($countries, 4);
         }
         if (count($links) < 3 && hub_enabled('cruises_hub')) {
             $types = array_values(array_filter(
                 $this->cruiseTypes(),
                 fn (array $type) => (int) ($type['count'] ?? 0) > 0 && filled($type['slugFull'] ?? null),
             ));
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($types, 5), 5);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($types, 4), 4);
         }
         if (count($links) < 3) {
-            $links = $this->footerMergeLinks($links, $this->footerClusterLinks(), 5);
+            $links = $this->footerMergeLinks($links, $this->footerClusterLinks(), 4);
         }
         if (count($links) < 3 && hub_enabled('guide_hub')) {
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 5), 5);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 4), 4);
         }
 
         return $links;
@@ -4033,9 +4033,9 @@ class ViewDataService
             return [];
         }
 
-        $links = $this->footerLinksFromItems($this->footerPublishedItems('article'), 5);
+        $links = $this->footerLinksFromItems($this->footerPublishedItems('article'), 4);
         if (count($links) < 3) {
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 5), 5);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 4), 4);
         }
 
         return $links;
@@ -4054,6 +4054,10 @@ class ViewDataService
             $label = (string) (($cluster['nav_label'] ?? '') ?: ($cluster['label'] ?? ''));
             $link = $this->footerHubLink($hub, $label);
             if ($link !== null) {
+                $cover = $this->featuredServices((string) $cluster['code'], 1)[0] ?? null;
+                if (is_array($cover)) {
+                    $link = $this->footerAttachMedia($link, $cover);
+                }
                 $links[] = $link;
             }
         }
@@ -4063,7 +4067,7 @@ class ViewDataService
 
     /**
      * @param  list<array<string, mixed>>  $items
-     * @return list<array{label: string, url: string}>
+     * @return list<array{label: string, url: string, image?: string, imageSrcset?: string, meta?: string}>
      */
     protected function footerLinksFromItems(array $items, int $limit): array
     {
@@ -4074,13 +4078,58 @@ class ViewDataService
             if ($link === null) {
                 continue;
             }
-            $links[] = $link;
+            $links[] = $this->footerAttachMedia($link, $item);
             if (count($links) >= $limit) {
                 break;
             }
         }
 
         return $links;
+    }
+
+    /**
+     * @param  array{label: string, url: string}  $link
+     * @param  array<string, mixed>  $item
+     * @return array{label: string, url: string, image?: string, imageSrcset?: string, meta?: string}
+     */
+    protected function footerAttachMedia(array $link, array $item): array
+    {
+        $image = trim((string) ($item['image'] ?? ''));
+        if ($image !== '') {
+            $link['image'] = $image;
+            $srcset = trim((string) ($item['imageSrcset'] ?? ''));
+            if ($srcset !== '') {
+                $link['imageSrcset'] = $srcset;
+            }
+        }
+
+        $meta = $this->footerItemMeta($item);
+        if ($meta !== '') {
+            $link['meta'] = $meta;
+        }
+
+        return $link;
+    }
+
+    /** @param  array<string, mixed>  $item */
+    protected function footerItemMeta(array $item): string
+    {
+        $duration = trim((string) ($item['duration'] ?? ''));
+        if ($duration !== '') {
+            return $duration;
+        }
+
+        $tourCount = (int) ($item['tourCount'] ?? 0);
+        if ($tourCount > 0) {
+            return $tourCount.' tour';
+        }
+
+        $count = (int) ($item['count'] ?? 0);
+        if ($count > 0) {
+            return $count.' lựa chọn';
+        }
+
+        return trim((string) ($item['category'] ?? $item['country'] ?? ''));
     }
 
     /**
@@ -4105,7 +4154,7 @@ class ViewDataService
         return $base;
     }
 
-    /** @return list<array{title: string, slugFull: ?string}> */
+    /** @return list<array<string, mixed>> */
     protected function footerPublishedItems(string $type): array
     {
         $model = $type === 'article' ? Article::class : Package::class;
@@ -4114,17 +4163,33 @@ class ViewDataService
             ? $query->orderByDesc('published_at')
             : $query->where('type', $type === 'package_cruise' ? Package::TYPE_CRUISE : Package::TYPE_TOUR)->orderBy('sort');
 
+        $with = [
+            'translations',
+            'seoEntry.translations',
+        ] + $this->coverOnly();
+        if ($type === 'article') {
+            $with[] = 'blogCategory.translations';
+        }
+
         return $query
-            ->with([
-                'translations' => fn ($q) => $q->select(['id', $type === 'article' ? 'article_id' : 'package_id', 'language_id', 'title']),
-                'seoEntry.translations',
-            ])
+            ->with($with)
             ->limit(8)
             ->get()
-            ->map(fn (Model $m) => [
-                'title' => (string) ($m->translation($this->locale())?->title ?? ''),
-                'slugFull' => $this->liveSlugFull($m->seoEntry?->translation($this->locale())),
-            ])
+            ->map(function (Model $m) use ($type) {
+                $row = [
+                    'title' => (string) ($m->translation($this->locale())?->title ?? ''),
+                    'slugFull' => $this->liveSlugFull($m->seoEntry?->translation($this->locale())),
+                    'image' => $m->coverUrl('card'),
+                    'imageSrcset' => $m->coverSrcset(),
+                ];
+                if ($type === 'article') {
+                    $row['category'] = (string) ($m->blogCategory?->translation($this->locale())?->name ?? $m->blogCategory?->name ?? '');
+                } else {
+                    $row['duration'] = $this->formatDuration($m->duration_days, $m->duration_nights);
+                }
+
+                return $row;
+            })
             ->all();
     }
 

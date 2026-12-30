@@ -72,14 +72,45 @@
                 @foreach ($columns as $col)
                     <nav aria-label="{{ $col['title'] }}">
                         <h3 class="footer-col__title">{{ $col['title'] }}</h3>
-                        <ul class="footer-nav__list">
-                            @foreach ($col['links'] as $link)
-                                <li>
-                                    <a href="{{ $link['url'] }}"
-                                        class="footer-nav__link">{{ $link['label'] }}</a>
-                                </li>
-                            @endforeach
-                        </ul>
+                        @if (($col['variant'] ?? 'list') === 'media')
+                            <ul class="footer-media">
+                                @foreach ($col['links'] as $link)
+                                    <li>
+                                        <a href="{{ $link['url'] }}" class="footer-media__link">
+                                            <span class="footer-media__thumb">
+                                                @if (filled($link['image'] ?? null))
+                                                    <x-img :src="$link['image']"
+                                                        :srcset="$link['imageSrcset'] ?? null"
+                                                        sizes="72px"
+                                                        alt=""
+                                                        width="72"
+                                                        height="54" />
+                                                @else
+                                                    <span class="footer-media__ph" aria-hidden="true">
+                                                        <x-icon name="photo" class="size-4" />
+                                                    </span>
+                                                @endif
+                                            </span>
+                                            <span class="footer-media__body">
+                                                <span class="footer-media__title">{{ $link['label'] }}</span>
+                                                @if (filled($link['meta'] ?? null))
+                                                    <span class="footer-media__meta">{{ $link['meta'] }}</span>
+                                                @endif
+                                            </span>
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <ul class="footer-nav__list">
+                                @foreach ($col['links'] as $link)
+                                    <li>
+                                        <a href="{{ $link['url'] }}"
+                                            class="footer-nav__link">{{ $link['label'] }}</a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </nav>
                 @endforeach
             </div>

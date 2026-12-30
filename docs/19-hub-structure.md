@@ -44,7 +44,7 @@ Danh sách hub đã tắt lưu trong `projects.config.disabled_hubs`, ví dụ `
 |---|---|
 | URL của hub và trang con | Trả 404 (`RoutingController`, `PageController::team`) |
 | Sitemap | Loại toàn bộ nhánh; sinh lại ngay sau khi đổi trạng thái |
-| Menu, footer, trang chủ, hero pill, tìm kiếm | Ẩn liên kết và nội dung của nhánh. Footer lấy tour, điểm đến, cụm dịch vụ và bài viết đang xuất bản của dự án, không dùng slug seed |
+| Menu, footer, trang chủ, hero pill, tìm kiếm | Ẩn liên kết và nội dung của nhánh. Footer lấy tour, điểm đến, cụm dịch vụ và bài viết đang xuất bản của dự án, không dùng slug seed. Ba cột nội dung hiện ảnh thu nhỏ và tiêu đề tối đa 2 dòng |
 | Liên kết trong bài viết | Gỡ thẻ `<a>` trỏ tới nhánh đã tắt, giữ nguyên chữ |
 | Redirect cũ | Không chuyển hướng tới trang thuộc nhánh đã tắt |
 | API danh sách `/api/listings/*` | Không trả nội dung của nhánh |
