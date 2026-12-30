@@ -68,7 +68,15 @@
     {{-- Tầng 2 — Footer chính nền đen --}}
     <section class="cv-auto bg-footer text-stone-300">
         <div class="container-site section-band">
-            <div class="grid site-gap-lg sm:grid-cols-2 lg:grid-cols-4">
+            @php
+                $footerColCount = count($columns);
+            @endphp
+            <div @class([
+                'grid site-gap-lg sm:grid-cols-2',
+                'lg:grid-cols-4' => $footerColCount >= 4,
+                'lg:grid-cols-3' => $footerColCount === 3,
+                'lg:grid-cols-2' => $footerColCount < 3,
+            ])>
                 @foreach ($columns as $col)
                     <nav aria-label="{{ $col['title'] }}">
                         <h3 class="footer-col__title">{{ $col['title'] }}</h3>

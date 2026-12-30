@@ -3870,7 +3870,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v3', function () {
+        return $this->rememberShared('footerColumns.v4', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -4004,20 +4004,20 @@ class ViewDataService
                 $this->countries(),
                 fn (array $country) => (int) ($country['tourCount'] ?? 0) > 0,
             ));
-            $links = $this->footerLinksFromItems($countries, 4);
+            $links = $this->footerLinksFromItems($this->footerPlacesWithImages($countries), 4);
         }
         if (count($links) < 3 && hub_enabled('cruises_hub')) {
             $types = array_values(array_filter(
                 $this->cruiseTypes(),
                 fn (array $type) => (int) ($type['count'] ?? 0) > 0 && filled($type['slugFull'] ?? null),
             ));
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($types, 4), 4);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerPlacesWithImages($types), 4), 4);
         }
         if (count($links) < 3) {
             $links = $this->footerMergeLinks($links, $this->footerClusterLinks(), 4);
         }
         if (count($links) < 3 && hub_enabled('guide_hub')) {
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 4), 4);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerCategoriesWithImages($this->filledBlogCategories()), 4), 4);
         }
 
         return $links;
@@ -4032,7 +4032,7 @@ class ViewDataService
 
         $links = $this->footerLinksFromItems($this->footerPublishedItems('article'), 4);
         if (count($links) < 3) {
-            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->filledBlogCategories(), 4), 4);
+            $links = $this->footerMergeLinks($links, $this->footerLinksFromItems($this->footerCategoriesWithImages($this->filledBlogCategories()), 4), 4);
         }
 
         return $links;
@@ -4174,6 +4174,163 @@ class ViewDataService
         }
 
         return $base;
+    }
+
+    /**
+     * Điểm đến thiếu banner vẫn cần ảnh: ưu tiên ảnh lớn, rồi ảnh tour thuộc điểm đó.
+     *
+     * @param  list<array<string, mixed>>  $places
+     * @return list<array<string, mixed>>
+     */
+    protected function footerPlacesWithImages(array $places): array
+    {
+        $missing = [];
+        foreach ($places as $index => $place) {
+            $image = $this->footerPlaceImage($place);
+            if ($image !== '') {
+                $places[$index]['image'] = $image;
+                if (! filled($place['imageSrcset'] ?? null)) {
+                    $places[$index]['imageSrcset'] = $place['listingBannerSrcset'] ?? null;
+                }
+                continue;
+            }
+            $id = (int) ($place['id'] ?? 0);
+            if ($id > 0) {
+                $missing[$index] = $id;
+            }
+        }
+
+        if ($missing === []) {
+            return $places;
+        }
+
+        $covers = $this->footerTourCoversByCountry(array_values($missing));
+        $used = [];
+        foreach ($missing as $index => $countryId) {
+            foreach ($covers[$countryId] ?? [] as $cover) {
+                $url = (string) ($cover['image'] ?? '');
+                if ($url === '' || isset($used[$url])) {
+                    continue;
+                }
+                $places[$index]['image'] = $url;
+                $places[$index]['imageSrcset'] = $cover['imageSrcset'] ?? null;
+                $used[$url] = true;
+                break;
+            }
+        }
+
+        return $places;
+    }
+
+    /** @param  array<string, mixed>  $place */
+    protected function footerPlaceImage(array $place): string
+    {
+        foreach (['image', 'imageHero', 'listingBanner', 'banner'] as $key) {
+            $image = trim((string) ($place[$key] ?? ''));
+            if ($image !== '') {
+                return $image;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  list<int>  $countryIds
+     * @return array<int, list<array{image: string, imageSrcset: ?string}>>
+     */
+    protected function footerTourCoversByCountry(array $countryIds): array
+    {
+        $countryIds = array_values(array_unique(array_filter(array_map('intval', $countryIds))));
+        if ($countryIds === []) {
+            return [];
+        }
+
+        $packages = Package::query()
+            ->published()
+            ->tours()
+            ->where(function ($query) use ($countryIds) {
+                $query->whereIn('country_id', $countryIds)
+                    ->orWhereHas('countries', fn ($rel) => $rel->whereIn('countries.id', $countryIds));
+            })
+            ->with(['countries'] + $this->coverOnly())
+            ->orderBy('sort')
+            ->orderByDesc('id')
+            ->limit(48)
+            ->get();
+
+        $covers = [];
+        foreach ($packages as $package) {
+            $url = trim((string) ($package->coverUrl('card') ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $ids = $package->countries->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $ids[] = (int) $package->country_id;
+            foreach (array_unique($ids) as $id) {
+                if (! in_array($id, $countryIds, true)) {
+                    continue;
+                }
+                $covers[$id][] = [
+                    'image' => $url,
+                    'imageSrcset' => $package->coverSrcset(),
+                ];
+            }
+        }
+
+        return $covers;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $categories
+     * @return list<array<string, mixed>>
+     */
+    protected function footerCategoriesWithImages(array $categories): array
+    {
+        $ids = [];
+        foreach ($categories as $category) {
+            $id = (int) ($category['id'] ?? 0);
+            if ($id > 0 && ! filled($category['image'] ?? null)) {
+                $ids[] = $id;
+            }
+        }
+        if ($ids === []) {
+            return $categories;
+        }
+
+        $articles = Article::query()
+            ->published()
+            ->whereIn('blog_category_id', $ids)
+            ->with($this->coverOnly())
+            ->orderByDesc('published_at')
+            ->limit(24)
+            ->get();
+
+        $covers = [];
+        foreach ($articles as $article) {
+            $categoryId = (int) $article->blog_category_id;
+            if (isset($covers[$categoryId])) {
+                continue;
+            }
+            $url = trim((string) ($article->coverUrl('card') ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $covers[$categoryId] = [
+                'image' => $url,
+                'imageSrcset' => $article->coverSrcset(),
+            ];
+        }
+
+        foreach ($categories as $index => $category) {
+            $id = (int) ($category['id'] ?? 0);
+            if ($id > 0 && isset($covers[$id]) && ! filled($category['image'] ?? null)) {
+                $categories[$index]['image'] = $covers[$id]['image'];
+                $categories[$index]['imageSrcset'] = $covers[$id]['imageSrcset'];
+            }
+        }
+
+        return $categories;
     }
 
     /** @return list<array<string, mixed>> */
