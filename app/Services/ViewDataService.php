@@ -3873,7 +3873,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v7', function () {
+        return $this->rememberShared('footerColumns.v8', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -4227,7 +4227,9 @@ class ViewDataService
             $candidates = $covers[$countryId] ?? [];
             $needles = $this->footerPlaceNeedles((string) ($places[$index]['name'] ?? $places[$index]['title'] ?? ''));
             usort($candidates, function (array $a, array $b) use ($needles) {
-                $score = fn (array $row) => ($this->footerTitleMatches($needles, (string) ($row['title'] ?? '')) ? 2 : 0) + (! empty($row['primary']) ? 1 : 0);
+                $score = fn (array $row) => ($this->footerTitleMatches($needles, (string) ($row['title'] ?? '')) ? 4 : 0)
+                    + (! empty($row['cover']) ? 2 : 0)
+                    + (! empty($row['primary']) ? 1 : 0);
 
                 return $score($b) <=> $score($a);
             });
@@ -4267,7 +4269,7 @@ class ViewDataService
 
     /**
      * @param  list<int>  $countryIds
-     * @return array<int, list<array{image: string, imageSrcset: ?string, primary: bool, title: string}>>
+     * @return array<int, list<array{image: string, imageSrcset: ?string, primary: bool, title: string, cover: bool}>>
      */
     protected function footerTourCoversByCountry(array $countryIds): array
     {
@@ -4346,7 +4348,7 @@ class ViewDataService
     }
 
     /**
-     * @return list<array{image: string, imageSrcset: ?string}>
+     * @return list<array{image: string, imageSrcset: ?string, cover: bool}>
      */
     protected function footerPackageImages(Package $package): array
     {
@@ -4364,6 +4366,7 @@ class ViewDataService
             $images[] = [
                 'image' => $url,
                 'imageSrcset' => app(\App\Services\MediaService::class)->srcset($attachment->media),
+                'cover' => $attachment->role === 'cover',
             ];
         }
 
