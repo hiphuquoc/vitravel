@@ -53,6 +53,9 @@ class ViewDataService
     /** @var array<int, array<string, mixed>>|null */
     protected ?array $toursMemo = null;
 
+    /** @var array<string, true> */
+    protected array $footerReservedImages = [];
+
     /** @var array<int, array<string, mixed>>|null */
     protected ?array $cruisesMemo = null;
 
@@ -3870,7 +3873,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v4', function () {
+        return $this->rememberShared('footerColumns.v5', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -3881,6 +3884,13 @@ class ViewDataService
             }
 
             [$popularTitle, $popular] = $this->footerPopularLinks();
+            $this->footerReservedImages = [];
+            foreach ($popular as $link) {
+                $image = trim((string) ($link['image'] ?? ''));
+                if ($image !== '') {
+                    $this->footerReservedImages[$image] = true;
+                }
+            }
             if ($popular !== []) {
                 $columns[] = ['title' => (string) ($seed[1]['title'] ?? $popularTitle), 'links' => $popular, 'variant' => 'media'];
             }
@@ -4205,18 +4215,31 @@ class ViewDataService
         }
 
         $covers = $this->footerTourCoversByCountry(array_values($missing));
-        $used = [];
-        foreach ($missing as $index => $countryId) {
-            foreach ($covers[$countryId] ?? [] as $cover) {
-                $url = (string) ($cover['image'] ?? '');
-                if ($url === '' || isset($used[$url])) {
-                    continue;
-                }
-                $places[$index]['image'] = $url;
-                $places[$index]['imageSrcset'] = $cover['imageSrcset'] ?? null;
-                $used[$url] = true;
-                break;
+        $used = $this->footerReservedImages;
+        foreach ($places as $place) {
+            $image = trim((string) ($place['image'] ?? ''));
+            if ($image !== '') {
+                $used[$image] = true;
             }
+        }
+        foreach ($missing as $index => $countryId) {
+            $picked = null;
+            foreach ([false, true] as $allowReserved) {
+                foreach ($covers[$countryId] ?? [] as $cover) {
+                    $url = (string) ($cover['image'] ?? '');
+                    if ($url === '' || (! $allowReserved && isset($used[$url]))) {
+                        continue;
+                    }
+                    $picked = $cover;
+                    break 2;
+                }
+            }
+            if ($picked === null) {
+                continue;
+            }
+            $places[$index]['image'] = $picked['image'];
+            $places[$index]['imageSrcset'] = $picked['imageSrcset'] ?? null;
+            $used[$picked['image']] = true;
         }
 
         return $places;
@@ -4237,7 +4260,7 @@ class ViewDataService
 
     /**
      * @param  list<int>  $countryIds
-     * @return array<int, list<array{image: string, imageSrcset: ?string}>>
+     * @return array<int, list<array{image: string, imageSrcset: ?string, primary: bool}>>
      */
     protected function footerTourCoversByCountry(array $countryIds): array
     {
@@ -4274,8 +4297,14 @@ class ViewDataService
                 $covers[$id][] = [
                     'image' => $url,
                     'imageSrcset' => $package->coverSrcset(),
+                    'primary' => (int) $package->country_id === $id,
                 ];
             }
+        }
+
+        foreach ($covers as $id => $rows) {
+            usort($rows, fn (array $a, array $b) => ((int) $b['primary']) <=> ((int) $a['primary']));
+            $covers[$id] = $rows;
         }
 
         return $covers;
