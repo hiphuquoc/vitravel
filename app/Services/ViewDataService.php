@@ -3873,7 +3873,7 @@ class ViewDataService
 
     public function footerColumns(): array
     {
-        return $this->rememberShared('footerColumns.v5', function () {
+        return $this->rememberShared('footerColumns.v6', function () {
             $seed = array_values(array_filter((array) SampleData::footerColumns(), 'is_array'));
             $brand = (string) (\App\Support\ProjectContext::get()?->name ?: 'Du lịch');
             $columns = [];
@@ -4276,7 +4276,10 @@ class ViewDataService
                 $query->whereIn('country_id', $countryIds)
                     ->orWhereHas('countries', fn ($rel) => $rel->whereIn('countries.id', $countryIds));
             })
-            ->with(['countries'] + $this->coverOnly())
+            ->with([
+                'countries',
+                'mediaAttachments' => fn ($query) => $query->whereIn('role', ['cover', 'gallery'])->with('media')->orderBy('sort'),
+            ])
             ->orderBy('sort')
             ->orderByDesc('id')
             ->limit(48)
@@ -4284,8 +4287,8 @@ class ViewDataService
 
         $covers = [];
         foreach ($packages as $package) {
-            $url = trim((string) ($package->coverUrl('card') ?? ''));
-            if ($url === '') {
+            $images = $this->footerPackageImages($package);
+            if ($images === []) {
                 continue;
             }
             $ids = $package->countries->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -4294,11 +4297,9 @@ class ViewDataService
                 if (! in_array($id, $countryIds, true)) {
                     continue;
                 }
-                $covers[$id][] = [
-                    'image' => $url,
-                    'imageSrcset' => $package->coverSrcset(),
-                    'primary' => (int) $package->country_id === $id,
-                ];
+                foreach ($images as $image) {
+                    $covers[$id][] = $image + ['primary' => (int) $package->country_id === $id];
+                }
             }
         }
 
@@ -4308,6 +4309,31 @@ class ViewDataService
         }
 
         return $covers;
+    }
+
+    /**
+     * @return list<array{image: string, imageSrcset: ?string}>
+     */
+    protected function footerPackageImages(Package $package): array
+    {
+        $attachments = $package->mediaAttachments
+            ->sortBy(fn ($attachment) => $attachment->role === 'cover' ? 0 : 1)
+            ->values();
+        $images = [];
+        $seen = [];
+        foreach ($attachments as $attachment) {
+            $url = trim((string) (media_url($attachment->media, 'card') ?? ''));
+            if ($url === '' || isset($seen[$url])) {
+                continue;
+            }
+            $seen[$url] = true;
+            $images[] = [
+                'image' => $url,
+                'imageSrcset' => app(\App\Services\MediaService::class)->srcset($attachment->media),
+            ];
+        }
+
+        return $images;
     }
 
     /**
