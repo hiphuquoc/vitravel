@@ -109,7 +109,7 @@ class ShareSchemaTest extends TestCase
         } catch (\Throwable) {
             $this->assertSame((string) config('schema.name'), $brand);
         }
-        $this->assertStringContainsString('v=10', ShareCard::publicUrl(null));
+        $this->assertStringContainsString('v=11', ShareCard::publicUrl(null));
     }
 
 
