@@ -95,9 +95,8 @@ class SchemaService
             $org['identifier'] = $contact['license'];
         }
 
-        $logo = $schemaExtra['logo'] ?? ($site['default_og_image'] ?? null);
-        if (filled($logo)) {
-            $logoUrl = $this->absoluteUrl((string) $logo);
+        $logoUrl = \App\Support\Share\ShareCard::logoUrl();
+        if ($logoUrl !== '') {
             $org['logo'] = [
                 '@type' => 'ImageObject',
                 'url' => $logoUrl,
