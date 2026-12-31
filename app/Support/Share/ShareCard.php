@@ -32,7 +32,7 @@ final class ShareCard
         $query = http_build_query([
             'u' => $absolute,
             's' => self::sign($absolute),
-            'v' => '3',
+            'v' => '4',
         ], '', '&', PHP_QUERY_RFC3986);
 
         return ShareUrl::siteRoot().'/share-card.jpg?'.$query;
@@ -412,6 +412,41 @@ final class ShareCard
         return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
+    public static function brandLabel(): string
+    {
+        try {
+            if (function_exists('site_brand')) {
+                $brand = trim(site_brand());
+                if ($brand !== '') {
+                    return $brand;
+                }
+            }
+        } catch (\Throwable) {
+            // Database test hoặc project chưa gắn hồ sơ: dùng tên cấu hình.
+        }
+
+        return trim((string) (config('schema.name') ?: config('app.name') ?: 'Website'));
+    }
+
+    public static function brandDescription(): string
+    {
+        try {
+            if (class_exists(\App\Models\CompanyProfile::class)) {
+                $contact = \App\Models\CompanyProfile::contact();
+                foreach (['tagline', 'slogan'] as $key) {
+                    $value = trim((string) ($contact[$key] ?? ''));
+                    if ($value !== '') {
+                        return $value;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // Giữ mô tả cấu hình khi chưa đọc được hồ sơ site.
+        }
+
+        return trim((string) (config('schema.description') ?: ''));
+    }
+
     private static function brandedFallback(): string
     {
         $canvas = imagecreatetruecolor(self::WIDTH, self::HEIGHT);
@@ -424,8 +459,8 @@ final class ShareCard
         imagefilledrectangle($canvas, 0, 0, 18, self::HEIGHT, $accent);
         imagefilledrectangle($canvas, 56, 72, 1144, 558, $panel);
 
-        $label = trim((string) (config('schema.name') ?: config('app.name') ?: 'Website'));
-        $description = trim((string) (config('schema.description') ?: ''));
+        $label = self::brandLabel();
+        $description = self::brandDescription();
         $host = (string) (ShareUrl::host(ShareUrl::siteRoot()) ?: '');
         $font = self::fontPath();
         if ($font !== null && function_exists('imagettftext')) {

@@ -83,6 +83,20 @@ class ShareSchemaTest extends TestCase
         $this->assertStringNotContainsString('culaocham', $default);
     }
 
+    public function test_branded_share_card_uses_current_site_brand(): void
+    {
+        $brand = ShareCard::brandLabel();
+        $this->assertNotSame('', $brand);
+        try {
+            if (function_exists('site_brand') && trim(site_brand()) !== '') {
+                $this->assertSame(site_brand(), $brand);
+            }
+        } catch (\Throwable) {
+            $this->assertSame((string) config('schema.name'), $brand);
+        }
+        $this->assertStringContainsString('v=4', ShareCard::publicUrl(null));
+    }
+
     /** @return array{0: \Illuminate\Testing\TestResponse, 1: string} */
     private function homepage(): array
     {

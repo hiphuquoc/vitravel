@@ -502,24 +502,35 @@ final class PageSeo
             return null;
         }
         $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
-        $url = Cache::remember('seo:og_default4:'.$project->id.':'.$stamp, 3600, static function (): string {
+        $url = Cache::remember('seo:og_default5:'.$project->id.':'.$stamp, 3600, static function (): string {
             $candidates = [];
-            $slide = \App\Models\HomeSlide::query()->active()->whereNotNull('image_media_id')->with('image')->first();
-            $candidates[] = $slide?->imageUrl('lg');
+            $desktop = [];
+            $mobile = [];
+            foreach (\App\Models\HomeSlide::query()->active()->with(['image', 'imageMobile'])->limit(8)->get() as $slide) {
+                $wide = $slide->imageUrl('lg');
+                if (is_string($wide) && $wide !== '') {
+                    if (str_contains($wide, 'mobile') && ! str_contains($wide, 'desktop')) {
+                        $mobile[] = $wide;
+                    } else {
+                        $desktop[] = $wide;
+                    }
+                }
+                $narrow = $slide->imageMobileUrl('lg');
+                if (is_string($narrow) && $narrow !== '' && $narrow !== $wide) {
+                    $mobile[] = $narrow;
+                }
+            }
+            $candidates = array_merge($desktop, $mobile);
             $country = \App\Models\Country::query()->active()->whereNotNull('banner_media_id')->with('banner')->first();
             $candidates[] = $country?->bannerUrl('lg');
-            $category = \App\Models\ServiceCategory::query()->active()->whereNotNull('cover_media_id')->with('cover')->first();
-            $candidates[] = $category?->coverUrl('lg');
-            $tourIds = \App\Models\Package::query()->tours()->published()->orderBy('sort')->limit(20)->pluck('id');
-            if ($tourIds->isNotEmpty()) {
-                $cover = \App\Models\MediaAttachment::query()
-                    ->where('role', 'cover')
-                    ->whereIn('mediable_type', [(new \App\Models\Package)->getMorphClass(), \App\Models\Package::class])
-                    ->whereIn('mediable_id', $tourIds)
-                    ->with('media')
-                    ->first();
-                $candidates[] = media_url($cover?->media, 'lg');
+            $serviceCategory = \App\Models\ServiceCategory::query()->active()->whereNotNull('cover_media_id')->with('cover')->first();
+            $candidates[] = $serviceCategory?->coverUrl('lg');
+            foreach (\App\Models\TourCategory::query()->where('is_active', true)->orderBy('sort')->limit(12)->get() as $tourCategory) {
+                $candidates[] = $tourCategory->coverUrl('lg');
             }
+            $candidates = array_merge($candidates, self::coverUrls(\App\Models\Package::query()->published()->orderBy('sort')->limit(40)->get()));
+            $candidates = array_merge($candidates, self::coverUrls(\App\Models\Article::query()->published()->orderByDesc('published_at')->limit(12)->get()));
+            $candidates = array_merge($candidates, self::coverUrls(\App\Models\Service::query()->published()->orderBy('sort')->limit(12)->get()));
             foreach ($candidates as $candidate) {
                 if (is_string($candidate) && $candidate !== '' && ! str_contains($candidate, 'crawler-gallery')) {
                     $readable = \App\Support\Share\ShareImage::from($candidate);
@@ -533,6 +544,26 @@ final class PageSeo
         });
 
         return $url !== '' ? self::absolute($url) : null;
+    }
+
+    /**
+     * @param  iterable<int, object>  $rows
+     * @return list<string>
+     */
+    private static function coverUrls(iterable $rows): array
+    {
+        $urls = [];
+        foreach ($rows as $row) {
+            if (! is_object($row) || ! method_exists($row, 'coverUrl')) {
+                continue;
+            }
+            $url = $row->coverUrl('lg');
+            if (is_string($url) && $url !== '') {
+                $urls[] = $url;
+            }
+        }
+
+        return $urls;
     }
 
     private static function absolute(string $url): string
