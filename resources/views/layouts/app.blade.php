@@ -68,7 +68,7 @@
     {!! schema_ld(schema()->organization()) !!}
     {!! schema_ld(schema()->website()) !!}
     {!! \App\Support\Schema\JsonLd::script([
-        '@context' => 'https://schema.org',
+        '@@context' => 'https://schema.org',
         '@type' => 'WebPage',
         '@id' => ($seo['canonical'] ?: url()->current()).'#webpage',
         'url' => $seo['canonical'] ?: url()->current(),

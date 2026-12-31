@@ -502,32 +502,30 @@ final class PageSeo
             return null;
         }
         $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
-        $url = Cache::remember('seo:og_default3:'.$project->id.':'.$stamp, 3600, static function (): string {
+        $url = Cache::remember('seo:og_default4:'.$project->id.':'.$stamp, 3600, static function (): string {
+            $candidates = [];
             $slide = \App\Models\HomeSlide::query()->active()->whereNotNull('image_media_id')->with('image')->first();
-            if ($found = $slide?->imageUrl('lg')) {
-                return $found;
-            }
+            $candidates[] = $slide?->imageUrl('lg');
             $country = \App\Models\Country::query()->active()->whereNotNull('banner_media_id')->with('banner')->first();
-            if ($found = $country?->bannerUrl('lg')) {
-                return $found;
-            }
+            $candidates[] = $country?->bannerUrl('lg');
             $category = \App\Models\ServiceCategory::query()->active()->whereNotNull('cover_media_id')->with('cover')->first();
-            if ($found = $category?->coverUrl('lg')) {
-                return $found;
-            }
-            foreach ([\App\Models\Package::class, \App\Models\Service::class] as $model) {
-                $ids = $model::query()->published()->orderBy('sort')->limit(50)->pluck('id');
-                if ($ids->isEmpty()) {
-                    continue;
-                }
+            $candidates[] = $category?->coverUrl('lg');
+            $tourIds = \App\Models\Package::query()->tours()->published()->orderBy('sort')->limit(20)->pluck('id');
+            if ($tourIds->isNotEmpty()) {
                 $cover = \App\Models\MediaAttachment::query()
                     ->where('role', 'cover')
-                    ->whereIn('mediable_type', [(new $model)->getMorphClass(), $model])
-                    ->whereIn('mediable_id', $ids)
+                    ->whereIn('mediable_type', [(new \App\Models\Package)->getMorphClass(), \App\Models\Package::class])
+                    ->whereIn('mediable_id', $tourIds)
                     ->with('media')
                     ->first();
-                if ($found = media_url($cover?->media, 'lg')) {
-                    return $found;
+                $candidates[] = media_url($cover?->media, 'lg');
+            }
+            foreach ($candidates as $candidate) {
+                if (is_string($candidate) && $candidate !== '' && ! str_contains($candidate, 'crawler-gallery')) {
+                    $readable = \App\Support\Share\ShareImage::from($candidate);
+                    if ($readable !== '') {
+                        return $readable;
+                    }
                 }
             }
 

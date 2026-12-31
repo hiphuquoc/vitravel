@@ -24,6 +24,8 @@ JSON-LD đi qua `App\Support\Schema\JsonLd` và `SchemaGraph`. Organization và 
 
 Không khai báo điểm đánh giá, giá trang chủ hoặc CreativeWorkSeries giả.
 
+Trong file Blade, khóa `@context` viết `@@context` để Blade không biên dịch thành chỉ thị context. JSON-LD đã render phải parse được và có `@context` là `https://schema.org`.
+
 ## Kiểm tra
 
 1. Mở HTML trang, lấy `og:image`.
@@ -32,6 +34,8 @@ Không khai báo điểm đánh giá, giá trang chủ hoặc CreativeWorkSeries
 4. Chạy `php artisan test --filter=Share`.
 
 Ảnh chia sẻ lấy theo thứ tự: ảnh SEO, ảnh của nội dung (`file_cloud`, ảnh sản phẩm, ảnh bìa, ảnh thư viện), rồi ảnh mặc định của site. Ảnh chỉ được chọn khi đọc được trên đĩa, trên tên miền public, hoặc trên kho ảnh đã cho phép. Đường dẫn thư viện dạng tên file được ghép với địa chỉ kho ảnh của site. Trang không còn nội dung thì trả 404. Sitemap chỉ giữ URL còn bản ghi nội dung.
+
+Khi trang chưa có ảnh riêng, ảnh mặc định lấy slide trang chủ, banner điểm đến, ảnh chuyên mục hoặc ảnh bìa tour của đúng project. Ảnh thư viện lưu trú và ảnh của project khác không được dùng làm ảnh mặc định. Nếu không còn ảnh đọc được, thẻ chia sẻ vẽ tên site.
 
 ## Loại trang của site này
 

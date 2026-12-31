@@ -43,6 +43,15 @@ class ShareSchemaTest extends TestCase
         $this->assertStringNotContainsString('article:published_time', $html);
         $this->assertStringNotContainsString('aggregateRating', $html);
         $this->assertStringNotContainsString('CreativeWorkSeries', $html);
+        $this->assertJsonLdContext($html);
+    }
+
+    public function test_blade_schema_keeps_context_key(): void
+    {
+        $compiled = app('blade.compiler')->compileString((string) file_get_contents(resource_path('views/layouts/app.blade.php')));
+        $this->assertStringNotContainsString('__contextArgs', $compiled);
+        $this->assertStringNotContainsString('@@context', $compiled);
+        $this->assertStringContainsString('@context', $compiled);
     }
 
     public function test_product_graph_requires_real_price_for_offer(): void
@@ -65,6 +74,13 @@ class ShareSchemaTest extends TestCase
     {
         $source = 'https://evil.example/a.jpg';
         $this->assertFalse(ShareCard::valid($source, ShareCard::sign($source)));
+    }
+
+    public function test_default_share_image_is_not_another_project_gallery(): void
+    {
+        $default = (string) config('share.default_image');
+        $this->assertStringNotContainsString('crawler-gallery', $default);
+        $this->assertStringNotContainsString('culaocham', $default);
     }
 
     /** @return array{0: \Illuminate\Testing\TestResponse, 1: string} */
@@ -92,5 +108,17 @@ class ShareSchemaTest extends TestCase
             $this->markTestSkipped('Trang chủ chưa render được trong database test.');
         }
         $home->assertOk();
+    }
+
+    private function assertJsonLdContext(string $html): void
+    {
+        $this->assertStringNotContainsString('__contextArgs', $html);
+        preg_match_all('/<script[^>]*application\/ld\+json[^>]*>(.*?)<\/script>/is', $html, $scripts);
+        $this->assertNotEmpty($scripts[1]);
+        foreach ($scripts[1] as $script) {
+            $data = json_decode($script, true);
+            $this->assertIsArray($data, 'JSON-LD phải parse được.');
+            $this->assertSame('https://schema.org', $data['@context'] ?? null);
+        }
     }
 }
