@@ -82,8 +82,13 @@ class ShareSchemaTest extends TestCase
         $airport = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/cach-di-tu-ha-noi-den-can-tho-cover.webp');
         $lake = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/dia-diem-du-lich-da-lat-cover.webp');
         $coffee = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/cac-phuong-phap-so-che-ca-phe-cover.webp');
+        $weather = \App\Services\PageSeo::shareCoverScore('https://cdn.example/projects/hicantho/articles/thoi-tiet-can-tho-theo-mua-cover.webp');
+        $loop = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/lich-trinh-ha-giang-loop-va-cach-di.webp');
+        $homestay = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/du-lich-cong-dong-ha-giang-cover.webp');
         $this->assertGreaterThan($airport, $ninhKieu);
+        $this->assertGreaterThan($weather, $ninhKieu);
         $this->assertGreaterThan($coffee, $lake);
+        $this->assertGreaterThan($homestay, $loop);
     }
 
     public function test_default_share_image_is_not_another_project_gallery(): void
@@ -104,7 +109,7 @@ class ShareSchemaTest extends TestCase
         } catch (\Throwable) {
             $this->assertSame((string) config('schema.name'), $brand);
         }
-        $this->assertStringContainsString('v=5', ShareCard::publicUrl(null));
+        $this->assertStringContainsString('v=6', ShareCard::publicUrl(null));
     }
 
 

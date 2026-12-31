@@ -502,7 +502,7 @@ final class PageSeo
             return null;
         }
         $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
-        $url = Cache::remember('seo:og_default6:'.$project->id.':'.$stamp, 3600, static function (): string {
+        $url = Cache::remember('seo:og_default7:'.$project->id.':'.$stamp, 3600, static function (): string {
             $candidates = [];
             $desktop = [];
             $mobile = [];
@@ -553,23 +553,32 @@ final class PageSeo
     {
         $path = strtolower((string) (parse_url($url, PHP_URL_PATH) ?: $url));
         $score = 0;
-        foreach (['ninh-kieu', 'cho-noi', 'dia-diem', 'vinh', 'loop', 'deo', 'thac', 'ho-', 'rung', 'bien', 'dao'] as $token) {
-            if (str_contains($path, $token)) {
+        foreach (['ninh-kieu', 'cho-noi', 'dia-diem', 'vinh', 'loop', 'deo', 'thac', 'xuan-huong'] as $token) {
+            if (self::pathHasToken($path, $token)) {
                 $score += 8;
             }
         }
         foreach (['can-tho', 'da-lat', 'ha-long', 'ha-giang', 'rach-gia', 'phu-quoc', 'cat-ba', 'sa-pa', 'mui-ne'] as $token) {
-            if (str_contains($path, $token)) {
+            if (self::pathHasToken($path, $token)) {
                 $score += 3;
             }
         }
-        foreach (['san-bay', 'cach-di', 'so-che', 'ca-phe', 'benh-vien', 'tim-viec', 'nganh-nghe', 'viec-lam', 'spa', 'khach-san', 'gia-ve', 'ha-noi'] as $token) {
-            if (str_contains($path, $token)) {
+        $landmark = self::pathHasToken($path, 'ninh-kieu') || self::pathHasToken($path, 'loop') || self::pathHasToken($path, 'dia-diem') || self::pathHasToken($path, 'vinh');
+        foreach (['san-bay', 'so-che', 'ca-phe', 'benh-vien', 'tim-viec', 'nganh-nghe', 'viec-lam', 'spa', 'khach-san', 'gia-ve'] as $token) {
+            if (self::pathHasToken($path, $token)) {
                 $score -= 10;
             }
         }
+        if (! $landmark && (self::pathHasToken($path, 'cach-di') || self::pathHasToken($path, 'ha-noi'))) {
+            $score -= 10;
+        }
 
         return $score;
+    }
+
+    private static function pathHasToken(string $path, string $token): bool
+    {
+        return (bool) preg_match('/(?:^|[^a-z0-9])'.preg_quote($token, '/').'(?:[^a-z0-9]|$)/', $path);
     }
 
     /**

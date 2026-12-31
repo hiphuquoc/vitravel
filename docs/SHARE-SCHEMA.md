@@ -37,7 +37,7 @@ Trong file Blade, khóa `@context` viết `@@context` để Blade không biên d
 
 Ảnh chia sẻ lấy theo thứ tự: ảnh SEO, ảnh của nội dung (`file_cloud`, ảnh sản phẩm, ảnh bìa, ảnh thư viện), rồi ảnh mặc định của site. Ảnh chỉ được chọn khi đọc được trên đĩa, trên tên miền public, hoặc trên kho ảnh đã cho phép. Đường dẫn thư viện dạng tên file được ghép với địa chỉ kho ảnh của site. Trang không còn nội dung thì trả 404. Sitemap chỉ giữ URL còn bản ghi nội dung.
 
-Khi trang chưa có ảnh riêng, ảnh mặc định lấy slide desktop, banner điểm đến, ảnh chuyên mục, ảnh bìa tour, ảnh bài viết hoặc ảnh dịch vụ của đúng project. Ảnh mobile chỉ dùng khi project chưa có ảnh ngang. Trong các ảnh bài viết, ảnh phong cảnh điểm đến được chọn trước ảnh hướng dẫn đường đi, sân bay hoặc infographic. Ảnh thư viện lưu trú và ảnh của project khác không được dùng làm ảnh mặc định. Nếu không còn ảnh đọc được, thẻ chia sẻ vẽ tên thương hiệu và khẩu hiệu của đúng site, không dùng tên ViTravel cho site thành viên. URL thẻ dùng `v=5` để ứng dụng nhắn tin không giữ ảnh cũ.
+Khi trang chưa có ảnh riêng, ảnh mặc định lấy slide desktop, banner điểm đến, ảnh chuyên mục, ảnh bìa tour, ảnh bài viết hoặc ảnh dịch vụ của đúng project. Ảnh mobile chỉ dùng khi project chưa có ảnh ngang. Trong các ảnh bài viết, ảnh phong cảnh điểm đến được chọn trước ảnh hướng dẫn đường đi, sân bay hoặc infographic. Ảnh thư viện lưu trú và ảnh của project khác không được dùng làm ảnh mặc định. Nếu không còn ảnh đọc được, thẻ chia sẻ vẽ tên thương hiệu và khẩu hiệu của đúng site, không dùng tên ViTravel cho site thành viên. URL thẻ dùng `v=6` để ứng dụng nhắn tin không giữ ảnh cũ.
 
 ## Loại trang của site này
 
