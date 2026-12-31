@@ -18,16 +18,19 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Sitemap + robots — trước fallback, theo Host → ProjectContext (đa dự án)
-// Cây: /sitemap.xml → /sitemap/{lang}/{file}.xml (/sitemap/{lang}.xml là index riêng từng ngôn ngữ)
+// Cây: /sitemap.xml → /sitemap/{nhóm}_{lang}_{trang}.xml. URL cũ chuyển 301 khi file mới đã có.
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
-Route::get('/sitemap/{language}.xml', [SitemapController::class, 'language'])
-    ->where('language', '[a-z]{2}(?:-[a-z0-9]+)?')
-    ->name('sitemap.language');
 Route::get('/sitemap/{language}/{name}.xml', [SitemapController::class, 'languageFile'])
     ->where('language', '[a-z]{2}(?:-[a-z0-9]+)?')
     ->where('name', '[a-zA-Z0-9_-]+')
     ->name('sitemap.language.file');
+Route::get('/sitemap/{language}.xml', [SitemapController::class, 'language'])
+    ->where('language', '[a-z]{2}(?:-[a-z0-9]+)?')
+    ->name('sitemap.language');
+Route::get('/sitemap/{file}.xml', [SitemapController::class, 'leaf'])
+    ->where('file', '[a-zA-Z0-9_]+')
+    ->name('sitemap.leaf');
 
 $registerPublicRoutes = function (bool $named = true): void {
     $home = Route::get('/', [HomeController::class, 'index']);

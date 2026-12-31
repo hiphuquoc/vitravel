@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Services\Sitemap\SitemapGenerator;
 use App\Services\Sitemap\SitemapXml;
 use App\Support\ProjectHostResolver;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -24,14 +25,35 @@ class SitemapController extends Controller
         return $this->serve('sitemap.xml');
     }
 
-    public function language(string $language): Response
+    public function language(string $language): RedirectResponse
     {
-        return $this->serve('sitemap/'.$language.'.xml');
+        return redirect('/sitemap.xml', 301);
     }
 
-    public function languageFile(string $language, string $name): Response
+    public function languageFile(string $language, string $name): Response|RedirectResponse
     {
+        $flat = $name === 'pages'
+            ? 'pages_'.$language
+            : (preg_replace('/-(\d+)$/', '_'.$language.'_$1', $name) ?: $name);
+        if (! str_contains($flat, '_'.$language)) {
+            $flat = $name.'_'.$language;
+        }
+
+        $project = ProjectHostResolver::resolveFromRequest(request());
+        if ($project instanceof Project) {
+            $disk = Storage::disk((string) config('sitemap.disk', 'sitemap'));
+            $candidate = $this->generator->storagePathFor($project, 'sitemap/'.$flat.'.xml');
+            if ($disk->exists($candidate)) {
+                return redirect('/sitemap/'.$flat.'.xml', 301);
+            }
+        }
+
         return $this->serve('sitemap/'.$language.'/'.$name.'.xml');
+    }
+
+    public function leaf(string $file): Response
+    {
+        return $this->serve('sitemap/'.$file.'.xml');
     }
 
     public function robots(Request $request): Response
@@ -127,17 +149,6 @@ class SitemapController extends Controller
             'Cache-Control' => 'public, max-age='.(int) config('sitemap.cache_max_age', 3600),
             'Vary' => 'Accept-Encoding',
         ];
-
-        $accept = (string) request()->header('Accept-Encoding', '');
-        if (str_contains($accept, 'gzip')) {
-            $gzipped = gzencode($content, 6);
-            if ($gzipped !== false) {
-                return response($gzipped, 200, $headers + [
-                    'Content-Encoding' => 'gzip',
-                    'Content-Length' => (string) strlen($gzipped),
-                ]);
-            }
-        }
 
         return response($content, 200, $headers);
     }

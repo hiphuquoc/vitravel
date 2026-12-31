@@ -109,15 +109,21 @@ class VerifySitemapCommand extends Command
     private function auditCategoryCoverage(SitemapGenerator $generator, $disk, Project $project): void
     {
         $locale = 'vi';
-        $indexPath = $generator->projectRoot($project).'/sitemap/'.$locale.'.xml';
+        $indexPath = $generator->projectRoot($project).'/sitemap.xml';
         if (! $disk->exists($indexPath)) {
             return;
         }
 
         $xml = (string) $disk->get($indexPath);
-        preg_match_all('#/sitemap/'.preg_quote($locale, '#').'/([^<]+)\.xml#', $xml, $matches);
-        /** @var list<string> $found */
-        $found = $matches[1] ?? [];
+        preg_match_all('#/sitemap/([a-z0-9_]+_'.preg_quote($locale, '#').'(?:_\d+)?)\.xml#', $xml, $matches);
+        $found = [];
+        foreach ($matches[1] ?? [] as $name) {
+            if (preg_match('/^(.*)_'.preg_quote($locale, '/').'_(\d+)$/', $name, $m)) {
+                $found[] = $m[1].'-'.$m[2];
+            } elseif (str_ends_with($name, '_'.$locale)) {
+                $found[] = substr($name, 0, -strlen('_'.$locale));
+            }
+        }
         // team_hub trùng /doi-ngu trong pages.xml nên được gộp vào pages.
         if (in_array('pages', $found, true) && in_array('/doi-ngu', array_column((array) config('sitemap.static_paths', []), 'path'), true)) {
             $found[] = 'team_hub-1';

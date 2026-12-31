@@ -10,11 +10,10 @@ declare(strict_types=1);
  *
  * Cây URL (index phẳng, chỉ gồm locale có nội dung thật):
  *   /sitemap.xml
- *     → /sitemap/vi/pages.xml
- *     → /sitemap/vi/service_stay-1.xml           (khách sạn)
- *     → /sitemap/vi/service_category_stay-1.xml   (danh mục khách sạn)
- *     → /sitemap/en/…
- *   /sitemap/vi.xml — index riêng của một ngôn ngữ (tùy chọn nộp Search Console)
+ *     → /sitemap/pages_vi.xml
+ *     → /sitemap/service_stay_vi_1.xml
+ *     → /sitemap/service_category_stay_vi_1.xml
+ * URL cũ /sitemap/{lang}/... chuyển 301 khi file mới đã được công bố.
  *
  * Serve theo Host → ProjectContext. Generate: php artisan sitemap:generate
  */

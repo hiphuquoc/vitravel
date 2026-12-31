@@ -87,10 +87,10 @@ final class SitemapGenerator
                 // Trang cứng theo từng locale (không phụ thuộc language_id DB)
                 $pagesUrls = $this->buildStaticUrlsForLocale($baseUrl, $locale);
                 if ($pagesUrls !== []) {
-                    $this->writeAtomic($disk, $langDir.'/pages.xml', SitemapXml::urlset($pagesUrls));
+                    $this->writeAtomic($disk, $root.'/sitemap/pages_'.$locale.'.xml', SitemapXml::urlset($pagesUrls));
                     $stats['files']++;
                     $stats['urls'] += count($pagesUrls);
-                    $langIndexEntries[] = ['loc' => $baseUrl.'/sitemap/'.$locale.'/pages.xml'];
+                    $langIndexEntries[] = ['loc' => $baseUrl.'/sitemap/pages_'.$locale.'.xml'];
                 }
 
                 if ($languageId) {
@@ -112,7 +112,7 @@ final class SitemapGenerator
                         $typesSeen[$type] = true;
                         foreach ($chunks as $i => $lastmod) {
                             $langIndexEntries[] = [
-                                'loc' => $baseUrl.'/sitemap/'.$locale.'/'.$type.'-'.$i.'.xml',
+                                'loc' => $baseUrl.'/sitemap/'.$type.'_'.$locale.'_'.$i.'.xml',
                                 'lastmod' => $lastmod,
                             ];
                         }
@@ -123,14 +123,7 @@ final class SitemapGenerator
                     continue;
                 }
 
-                // Index theo ngôn ngữ vẫn được giữ để nộp riêng, nhưng index gốc
-                // trỏ thẳng tới urlset (chuẩn sitemap không cho phép index lồng index).
-                $this->writeAtomic(
-                    $disk,
-                    $root.'/sitemap/'.$locale.'.xml',
-                    SitemapXml::sitemapIndex($langIndexEntries),
-                );
-                $stats['files']++;
+                // Index gốc trỏ thẳng tới urlset. Không ghi thêm index theo ngôn ngữ.
                 $stats['locales']++;
                 array_push($mainEntries, ...$langIndexEntries);
             }
@@ -462,7 +455,8 @@ final class SitemapGenerator
             $page = count($chunks) + 1;
             $dates = array_filter(array_column($buffer, 'lastmod'));
             $chunks[$page] = $dates === [] ? null : max($dates);
-            $this->writeAtomic($disk, $langDir.'/'.$type.'-'.$page.'.xml', SitemapXml::urlset($buffer));
+            $locale = basename($langDir);
+            $this->writeAtomic($disk, dirname($langDir).'/'.$type.'_'.$locale.'_'.$page.'.xml', SitemapXml::urlset($buffer));
             $stats['files']++;
             $stats['urls'] += count($buffer);
             $buffer = [];

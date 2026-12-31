@@ -136,8 +136,8 @@ Mỗi trang có đúng một H1. `blog_html_block()` và `rich_body_html()` hạ
 
 ## 1e. Sitemap và robots.txt
 
-- `/sitemap.xml` là sitemap index phẳng, trỏ thẳng tới `/sitemap/{lang}/{file}.xml`.
-- `/sitemap/{lang}.xml` là index riêng của từng ngôn ngữ.
+- `/sitemap.xml` là sitemap index phẳng, trỏ thẳng tới `/sitemap/{nhóm}_{lang}_{trang}.xml`, ví dụ `/sitemap/pages_vi.xml` và `/sitemap/service_stay_vi_1.xml`.
+- URL cũ `/sitemap/{lang}.xml` và `/sitemap/{lang}/{file}.xml` chuyển 301 sang file mới khi file mới đã được công bố. Nếu lượt generate lỗi, file cũ vẫn được phục vụ.
 - Chỉ sinh cho các locale trong `PageSeo::indexableLocales()`.
 - Bỏ qua hub rỗng, danh mục rỗng, entity không tồn tại hoặc chưa xuất bản, slug `__trashed-`/`__orphaned-`, entry có `canonical_url` riêng và URL trùng.
 - Bỏ qua toàn bộ nhánh của hub đã tắt và entity không thuộc dự án hiện tại.
