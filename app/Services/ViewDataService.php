@@ -320,13 +320,19 @@ class ViewDataService
             return SampleData::homeSlides();
         }
 
-        return \App\Models\HomeSlide::query()
+        $slides = \App\Models\HomeSlide::query()
             ->active()
             ->with(['translations', 'image', 'imageMobile'])
             ->get()
             ->map(fn (\App\Models\HomeSlide $slide) => $this->mapHomeSlide($slide))
             ->values()
             ->all();
+        $withImage = array_values(array_filter(
+            $slides,
+            static fn (array $slide): bool => filled($slide['image'] ?? null) || filled($slide['imageMobile'] ?? null)
+        ));
+
+        return $withImage !== [] ? $withImage : $slides;
     }
 
     public function tours(): array
@@ -4808,13 +4814,23 @@ class ViewDataService
     protected function mapHomeSlide(\App\Models\HomeSlide $slide): array
     {
         $translation = $slide->translation($this->locale());
+        $image = $slide->imageUrl('full');
+        $imageMobile = $slide->imageMobileUrl('lg');
+        $alt = (string) ($translation?->image_alt ?? $slide->image?->alt ?? '');
+        if ((! is_string($image) || $image === '') && self::slideAcceptsOwnedFallback($alt, (string) ($translation?->title ?? ''))) {
+            $owned = \App\Support\Share\OwnedShareImage::first();
+            if ($owned !== '') {
+                $image = $owned;
+                $imageMobile = $owned;
+            }
+        }
 
         return [
-            'image' => $slide->imageUrl('full'),
+            'image' => $image,
             'imageSrcset' => $slide->imageSrcset(),
-            'imageMobile' => $slide->imageMobileUrl('lg'),
+            'imageMobile' => $imageMobile,
             'imageMobileSrcset' => $slide->imageMobileSrcset(),
-            'imageAlt' => $translation?->image_alt ?? $slide->image?->alt,
+            'imageAlt' => $alt !== '' ? $alt : null,
             'title' => $translation?->title,
             'titleAccent' => $translation?->title_accent,
             'description' => $translation?->description,
@@ -4822,6 +4838,17 @@ class ViewDataService
             'linkUrl' => $this->resolveCtaUrl($slide->link_url),
             'textAlign' => $slide->text_align,
         ];
+    }
+
+    private static function slideAcceptsOwnedFallback(string $alt, string $title): bool
+    {
+        $text = mb_strtolower($alt.' '.$title);
+
+        return str_contains($text, 'hạ long')
+            || str_contains($text, 'ha long')
+            || str_contains($text, 'halong')
+            || str_contains($text, 'việt nam')
+            || str_contains($text, 'vietnam');
     }
 
     protected function mapCountry(Country $country): array

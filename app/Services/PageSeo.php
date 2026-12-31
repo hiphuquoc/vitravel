@@ -491,7 +491,12 @@ final class PageSeo
             return self::absolute($this->image);
         }
 
-        return site_logo_url() ?: $this->defaultImage();
+        $logo = site_logo_url();
+        if (is_string($logo) && $logo !== '' && ! \App\Support\Share\ShareCard::isWeakSource($logo)) {
+            return self::absolute($logo);
+        }
+
+        return $this->defaultImage();
     }
 
     /** Ảnh chia sẻ mặc định: slide trang chủ, banner điểm đến hoặc ảnh bìa tour của project. */
@@ -502,7 +507,7 @@ final class PageSeo
             return null;
         }
         $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
-        $url = Cache::remember('seo:og_default7:'.$project->id.':'.$stamp, 3600, static function (): string {
+        $url = Cache::remember('seo:og_default8:'.$project->id.':'.$stamp, 3600, static function (): string {
             $candidates = [];
             $desktop = [];
             $mobile = [];
@@ -540,6 +545,10 @@ final class PageSeo
                         return $readable;
                     }
                 }
+            }
+            $owned = \App\Support\Share\OwnedShareImage::first();
+            if ($owned !== '') {
+                return $owned;
             }
 
             return '';
