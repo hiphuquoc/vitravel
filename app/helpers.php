@@ -592,16 +592,7 @@ if (! function_exists('schema_ld')) {
             return '';
         }
 
-        $json = json_encode(
-            $payload,
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE
-        );
-
-        if ($json === false) {
-            return '';
-        }
-
-        return '<script type="application/ld+json">'.$json.'</script>';
+        return \App\Support\Schema\JsonLd::script($payload);
     }
 }
 

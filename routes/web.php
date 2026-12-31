@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 // Cây: /sitemap.xml → /sitemap/{nhóm}_{lang}_{trang}.xml. URL cũ chuyển 301 khi file mới đã có.
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+Route::get('/share-card.jpg', [\App\Http\Controllers\ShareCardController::class, 'show'])->name('share-card');
 Route::get('/sitemap/{language}/{name}.xml', [SitemapController::class, 'languageFile'])
     ->where('language', '[a-z]{2}(?:-[a-z0-9]+)?')
     ->where('name', '[a-zA-Z0-9_-]+')

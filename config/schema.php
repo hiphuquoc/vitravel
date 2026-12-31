@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'name' => 'ViTravel',
+    'description' => 'Tour, khách sạn và cẩm nang du lịch.',
+    'organization_type' => ['Organization', 'TravelAgency'],
+    'article_type' => 'Article',
+    'event_type' => 'Event',
+    'commerce_kind' => 'tour',
+    'language' => 'vi',
+    'home_label' => 'Trang chủ',
+    'logo' => '',
+    'image' => '',
+    'email' => '',
+    'telephone' => '',
+    'address' => '',
+    'country' => 'VN',
+    'same_as' => [],
+    'kinds' => [
+        'home' => 'website',
+        'blog_info' => 'article',
+        'category_blog' => 'listing',
+        'company_info' => 'company',
+        'company_detail' => 'company',
+        'page_info' => 'website',
+        'tour_info' => 'tour',
+        'hotel_info' => 'hotel',
+        'product_info' => 'product',
+        'wallpaper_info' => 'product',
+    ],
+];

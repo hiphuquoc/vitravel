@@ -10,6 +10,7 @@
             'meta_description' => (string) $__env->yieldContent('meta_description'),
             'og_image' => (string) $__env->yieldContent('og_image'),
         ]);
+        $seo['image'] = \App\Support\Share\ShareCard::publicUrl($seo['image'] ?? null);
         $siteLogoUrl = site_logo_url();
     @endphp
     <title>{{ $seo['title'] }}</title>
@@ -33,16 +34,17 @@
         <link rel="icon" href="{{ $siteLogoUrl }}">
         <link rel="apple-touch-icon" href="{{ $siteLogoUrl }}">
     @endif
-    <meta name="twitter:card" content="{{ $seo['image'] ? 'summary_large_image' : 'summary' }}">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ $seo['title'] }}">
     <meta name="twitter:description" content="{{ $seo['description'] }}">
     @if ($seo['twitter_site'])
         <meta name="twitter:site" content="{{ $seo['twitter_site'] }}">
     @endif
-    @if ($seo['image'])
-        <meta property="og:image" content="{{ $seo['image'] }}">
-        <meta name="twitter:image" content="{{ $seo['image'] }}">
-    @endif
+    <meta property="og:image" content="{{ $seo['image'] }}">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:image" content="{{ $seo['image'] }}">
 
     @php
         $gcsPublic = rtrim((string) config('services.gcs.public_url', ''), '/');
@@ -59,6 +61,17 @@
     {{-- JSON-LD sitewide: Organization (root) + WebSite (root) — tách script để validator/Ctrl+F dễ nhận --}}
     {!! schema_ld(schema()->organization()) !!}
     {!! schema_ld(schema()->website()) !!}
+    {!! \App\Support\Schema\JsonLd::script([
+        '@context' => 'https://schema.org',
+        '@type' => ($seo['og_type'] ?? 'website') === 'article' ? 'Article' : 'WebPage',
+        '@id' => ($seo['canonical'] ?: url()->current()).'#webpage',
+        'url' => $seo['canonical'] ?: url()->current(),
+        'name' => $seo['title'],
+        'description' => $seo['description'],
+        'image' => $seo['image'],
+        'isPartOf' => ['@id' => site_base_url().'#website'],
+        'inLanguage' => current_locale(),
+    ]) !!}
 
     @stack('head')
     {{ Illuminate\Support\Facades\Vite::fonts() }}
