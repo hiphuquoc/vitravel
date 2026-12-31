@@ -32,7 +32,7 @@ final class ShareCard
         $query = http_build_query([
             'u' => $absolute,
             's' => self::sign($absolute),
-            'v' => '12',
+            'v' => '13',
         ], '', '&', PHP_QUERY_RFC3986);
 
         return ShareUrl::siteRoot().'/share-card.jpg?'.$query;
@@ -263,7 +263,7 @@ final class ShareCard
         imagealphablending($canvas, true);
         imagecopyresampled($canvas, $image, $dstX, $dstY, 0, 0, $drawW, $drawH, $width, $height);
 
-        $label = trim((string) (config('schema.name') ?: config('app.name') ?: 'Website'));
+        $label = self::brandLabel();
         $host = (string) (ShareUrl::host(ShareUrl::siteRoot()) ?: '');
         $font = self::fontPath();
         if ($font !== null && function_exists('imagettftext')) {
@@ -882,7 +882,7 @@ final class ShareCard
 
     private static function cachePath(string $source): string
     {
-        return storage_path('app/share-cards/'.hash('sha256', $source.'|'.self::WIDTH.'x'.self::HEIGHT.'|v7').'.jpg');
+        return storage_path('app/share-cards/'.hash('sha256', $source.'|'.self::WIDTH.'x'.self::HEIGHT.'|v8').'.jpg');
     }
 
     private static function defaultImage(): string
