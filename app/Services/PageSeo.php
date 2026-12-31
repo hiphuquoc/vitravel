@@ -502,7 +502,7 @@ final class PageSeo
             return null;
         }
         $stamp = \App\Support\HtmlCacheInvalidator::invalidatedAt(HtmlCacheService::projectCacheNamespace((string) $project->code));
-        $url = Cache::remember('seo:og_default5:'.$project->id.':'.$stamp, 3600, static function (): string {
+        $url = Cache::remember('seo:og_default6:'.$project->id.':'.$stamp, 3600, static function (): string {
             $candidates = [];
             $desktop = [];
             $mobile = [];
@@ -529,7 +529,9 @@ final class PageSeo
                 $candidates[] = $tourCategory->coverUrl('lg');
             }
             $candidates = array_merge($candidates, self::coverUrls(\App\Models\Package::query()->published()->orderBy('sort')->limit(40)->get()));
-            $candidates = array_merge($candidates, self::coverUrls(\App\Models\Article::query()->published()->orderByDesc('published_at')->limit(12)->get()));
+            $articleCovers = self::coverUrls(\App\Models\Article::query()->published()->orderByDesc('published_at')->limit(24)->get());
+            usort($articleCovers, static fn (string $left, string $right): int => self::shareCoverScore($right) <=> self::shareCoverScore($left));
+            $candidates = array_merge($candidates, $articleCovers);
             $candidates = array_merge($candidates, self::coverUrls(\App\Models\Service::query()->published()->orderBy('sort')->limit(12)->get()));
             foreach ($candidates as $candidate) {
                 if (is_string($candidate) && $candidate !== '' && ! str_contains($candidate, 'crawler-gallery')) {
@@ -544,6 +546,30 @@ final class PageSeo
         });
 
         return $url !== '' ? self::absolute($url) : null;
+    }
+
+    /** Ảnh phong cảnh điểm đến được ưu tiên hơn ảnh hướng dẫn, sân bay hoặc infographic. */
+    public static function shareCoverScore(string $url): int
+    {
+        $path = strtolower((string) (parse_url($url, PHP_URL_PATH) ?: $url));
+        $score = 0;
+        foreach (['ninh-kieu', 'cho-noi', 'dia-diem', 'vinh', 'loop', 'deo', 'thac', 'ho-', 'rung', 'bien', 'dao'] as $token) {
+            if (str_contains($path, $token)) {
+                $score += 8;
+            }
+        }
+        foreach (['can-tho', 'da-lat', 'ha-long', 'ha-giang', 'rach-gia', 'phu-quoc', 'cat-ba', 'sa-pa', 'mui-ne'] as $token) {
+            if (str_contains($path, $token)) {
+                $score += 3;
+            }
+        }
+        foreach (['san-bay', 'cach-di', 'so-che', 'ca-phe', 'benh-vien', 'tim-viec', 'nganh-nghe', 'viec-lam', 'spa', 'khach-san', 'gia-ve', 'ha-noi'] as $token) {
+            if (str_contains($path, $token)) {
+                $score -= 10;
+            }
+        }
+
+        return $score;
     }
 
     /**

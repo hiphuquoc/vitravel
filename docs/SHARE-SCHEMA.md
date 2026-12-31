@@ -4,6 +4,8 @@ Khi dán link vào ứng dụng nhắn tin, trình thu thập đọc thẻ Open 
 
 Máy chủ chỉ lấy ảnh từ host của site, `SHARE_PUBLIC_ORIGIN`, host ảnh mặc định và `SHARE_ALLOWED_HOSTS`. Ảnh nằm trên đĩa được đọc trực tiếp. Nếu URL local trả HTML hoặc file chưa có trên máy local, bộ tạo thẻ thử cùng đường dẫn trên tên miền public. Ảnh mặc định kiểu `image-default`, URL trang chủ và ảnh placeholder không được dùng làm ảnh chia sẻ. Khi ảnh trang lỗi, thẻ lấy logo hoặc ảnh thật của site. JPEG đã tạo được lưu tại `storage/app/share-cards`. Lượt ghi cache lỗi vẫn trả JPEG, không trả HTML.
 
+`og:site_name` lấy tên schema của site, không lấy slug `APP_NAME` hay tên miền.
+
 `og:url` trùng canonical. Trang chủ ngôn ngữ mặc định không giữ hậu tố `/vi`. `og:type` là `website`, `article` hoặc `product` theo loại trang. `article:published_time` chỉ xuất hiện khi `og:type` là `article`.
 
 Khi SEO chưa có ảnh, hệ thống lấy ảnh của nội dung trang. Khi trang không có ảnh thật, thẻ chia sẻ vẽ tên site bằng font Unicode trong `resources/fonts/DejaVuSans.ttf`. Ảnh sóng, icon và file trong thư mục `svg` không được dùng làm ảnh chia sẻ.
@@ -35,7 +37,7 @@ Trong file Blade, khóa `@context` viết `@@context` để Blade không biên d
 
 Ảnh chia sẻ lấy theo thứ tự: ảnh SEO, ảnh của nội dung (`file_cloud`, ảnh sản phẩm, ảnh bìa, ảnh thư viện), rồi ảnh mặc định của site. Ảnh chỉ được chọn khi đọc được trên đĩa, trên tên miền public, hoặc trên kho ảnh đã cho phép. Đường dẫn thư viện dạng tên file được ghép với địa chỉ kho ảnh của site. Trang không còn nội dung thì trả 404. Sitemap chỉ giữ URL còn bản ghi nội dung.
 
-Khi trang chưa có ảnh riêng, ảnh mặc định lấy slide desktop, banner điểm đến, ảnh chuyên mục, ảnh bìa tour, ảnh bài viết hoặc ảnh dịch vụ của đúng project. Ảnh mobile chỉ dùng khi project chưa có ảnh ngang. Ảnh thư viện lưu trú và ảnh của project khác không được dùng làm ảnh mặc định. Nếu không còn ảnh đọc được, thẻ chia sẻ vẽ tên thương hiệu và khẩu hiệu của đúng site, không dùng tên ViTravel cho site thành viên. URL thẻ dùng `v=4` để ứng dụng nhắn tin không giữ ảnh cũ.
+Khi trang chưa có ảnh riêng, ảnh mặc định lấy slide desktop, banner điểm đến, ảnh chuyên mục, ảnh bìa tour, ảnh bài viết hoặc ảnh dịch vụ của đúng project. Ảnh mobile chỉ dùng khi project chưa có ảnh ngang. Trong các ảnh bài viết, ảnh phong cảnh điểm đến được chọn trước ảnh hướng dẫn đường đi, sân bay hoặc infographic. Ảnh thư viện lưu trú và ảnh của project khác không được dùng làm ảnh mặc định. Nếu không còn ảnh đọc được, thẻ chia sẻ vẽ tên thương hiệu và khẩu hiệu của đúng site, không dùng tên ViTravel cho site thành viên. URL thẻ dùng `v=5` để ứng dụng nhắn tin không giữ ảnh cũ.
 
 ## Loại trang của site này
 

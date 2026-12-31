@@ -76,6 +76,16 @@ class ShareSchemaTest extends TestCase
         $this->assertFalse(ShareCard::valid($source, ShareCard::sign($source)));
     }
 
+    public function test_destination_cover_outranks_airport_and_infographic_covers(): void
+    {
+        $ninhKieu = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/ben-ninh-kieu-co-gi-choi-cover.webp');
+        $airport = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/cach-di-tu-ha-noi-den-can-tho-cover.webp');
+        $lake = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/dia-diem-du-lich-da-lat-cover.webp');
+        $coffee = \App\Services\PageSeo::shareCoverScore('https://cdn.example/articles/cac-phuong-phap-so-che-ca-phe-cover.webp');
+        $this->assertGreaterThan($airport, $ninhKieu);
+        $this->assertGreaterThan($coffee, $lake);
+    }
+
     public function test_default_share_image_is_not_another_project_gallery(): void
     {
         $default = (string) config('share.default_image');
@@ -94,7 +104,17 @@ class ShareSchemaTest extends TestCase
         } catch (\Throwable) {
             $this->assertSame((string) config('schema.name'), $brand);
         }
-        $this->assertStringContainsString('v=4', ShareCard::publicUrl(null));
+        $this->assertStringContainsString('v=5', ShareCard::publicUrl(null));
+    }
+
+
+    public function test_share_brand_and_home_canonical_are_normalized(): void
+    {
+        $schema = trim((string) config('schema.name'));
+        $this->assertNotSame('', $schema);
+        $this->assertSame($schema, \App\Support\Share\ShareMeta::siteName((string) config('app.name')));
+        $root = \App\Support\Share\ShareUrl::siteRoot();
+        $this->assertSame($root, \App\Support\Share\ShareMeta::canonical($root.'/vi'));
     }
 
     /** @return array{0: \Illuminate\Testing\TestResponse, 1: string} */
