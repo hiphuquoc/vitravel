@@ -148,6 +148,7 @@ class SitemapController extends Controller
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age='.(int) config('sitemap.cache_max_age', 3600),
             'Vary' => 'Accept-Encoding',
+            'X-Robots-Tag' => 'noindex, follow',
         ];
 
         return response($content, 200, $headers);

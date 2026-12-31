@@ -136,7 +136,7 @@ Mỗi trang có đúng một H1. `blog_html_block()` và `rich_body_html()` hạ
 
 ## 1e. Sitemap và robots.txt
 
-- `/sitemap.xml` là sitemap index phẳng, trỏ thẳng tới `/sitemap/{nhóm}_{lang}_{trang}.xml`, ví dụ `/sitemap/pages_vi.xml` và `/sitemap/service_stay_vi_1.xml`.
+- `/sitemap.xml` là sitemap index phẳng, trỏ thẳng tới `/sitemap/{nhóm}_{lang}_{trang}.xml`, ví dụ `/sitemap/pages_vi.xml` và `/sitemap/service_stay_vi_1.xml`. XML bỏ ký tự điều khiển không hợp lệ. Phản hồi gửi `X-Robots-Tag: noindex, follow`.
 - URL cũ `/sitemap/{lang}.xml` và `/sitemap/{lang}/{file}.xml` chuyển 301 sang file mới khi file mới đã được công bố. Nếu lượt generate lỗi, file cũ vẫn được phục vụ.
 - Chỉ sinh cho các locale trong `PageSeo::indexableLocales()`.
 - Bỏ qua hub rỗng, danh mục rỗng, entity không tồn tại hoặc chưa xuất bản, slug `__trashed-`/`__orphaned-`, entry có `canonical_url` riêng và URL trùng.
