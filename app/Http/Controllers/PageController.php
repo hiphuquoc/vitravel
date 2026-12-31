@@ -58,6 +58,7 @@ class PageController extends Controller
         return $this->cachedHtmlResponse(function () use ($member) {
             $payload = $this->data->formatTeamMember($member);
             page_seo()->image($payload['image'] ?? null);
+            page_seo()->type('profile');
 
             return view('pages.team-show', ['member' => $payload])->render();
         });
