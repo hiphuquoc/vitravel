@@ -45,6 +45,12 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:image" content="{{ $seo['image'] }}">
+    @if (($seo['og_type'] ?? '') === 'article' && !empty($seo['published']))
+        <meta property="article:published_time" content="{{ $seo['published'] }}">
+    @endif
+    @if (($seo['og_type'] ?? '') === 'article' && !empty($seo['modified']))
+        <meta property="article:modified_time" content="{{ $seo['modified'] }}">
+    @endif
 
     @php
         $gcsPublic = rtrim((string) config('services.gcs.public_url', ''), '/');
@@ -63,7 +69,7 @@
     {!! schema_ld(schema()->website()) !!}
     {!! \App\Support\Schema\JsonLd::script([
         '@context' => 'https://schema.org',
-        '@type' => ($seo['og_type'] ?? 'website') === 'article' ? 'Article' : 'WebPage',
+        '@type' => 'WebPage',
         '@id' => ($seo['canonical'] ?: url()->current()).'#webpage',
         'url' => $seo['canonical'] ?: url()->current(),
         'name' => $seo['title'],

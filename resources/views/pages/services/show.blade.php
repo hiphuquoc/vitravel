@@ -44,4 +44,9 @@
                 ['label' => $service['title']],
             ]))" />
     @endif
+    @if (($cluster ?? '') === 'stay' || ! empty($service['isStay']))
+        {!! schema_ld(schema()->lodging($service, canonical_url())) !!}
+    @else
+        {!! schema_ld(schema()->serviceOffer($service, canonical_url())) !!}
+    @endif
 @endsection

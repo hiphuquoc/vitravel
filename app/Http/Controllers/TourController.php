@@ -165,6 +165,7 @@ class TourController extends Controller
                 abort(404);
             }
             page_seo()->image($tour['imageDetail'] ?? $tour['image'] ?? null);
+            page_seo()->type('product');
 
             return view('pages.tours.show', [
                 'tour' => $tour,

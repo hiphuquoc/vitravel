@@ -453,7 +453,23 @@ final class PageSeo
             'og_type' => $this->type ?? 'website',
             'site_name' => site_brand(),
             'twitter_site' => trim((string) config('seo.site.twitter_site', '')) ?: null,
+            'published' => ($this->type ?? '') === 'article' ? $this->publishedAt() : '',
+            'modified' => ($this->type ?? '') === 'article' ? $this->modifiedAt() : '',
         ];
+    }
+
+    private function publishedAt(): string
+    {
+        $value = $this->translation?->published_at ?? $this->entry?->published_at ?? $this->translation?->created_at;
+
+        return $value ? date('c', strtotime((string) $value)) : '';
+    }
+
+    private function modifiedAt(): string
+    {
+        $value = $this->translation?->updated_at ?? $this->entry?->updated_at;
+
+        return $value ? date('c', strtotime((string) $value)) : '';
     }
 
     private function resolveImage(string $fromSection): ?string

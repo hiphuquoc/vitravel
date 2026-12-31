@@ -157,6 +157,7 @@ class ServiceController extends Controller
                 abort(404);
             }
             page_seo()->image($service['imageDetail'] ?? $service['image'] ?? null);
+            page_seo()->type('product');
 
             return view('pages.services.show', [
                 'cluster' => $cluster,

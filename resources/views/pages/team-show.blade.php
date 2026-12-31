@@ -15,4 +15,5 @@
     />
 
     <x-team.profile :member="$member" />
+    {!! schema_ld(schema()->person($member, canonical_url())) !!}
 @endsection

@@ -105,6 +105,7 @@ class CruiseController extends Controller
                 abort(404);
             }
             page_seo()->image($cruise['imageDetail'] ?? $cruise['image'] ?? null);
+            page_seo()->type('product');
 
             return view('pages.cruises.show', [
                 'cruise' => $cruise,

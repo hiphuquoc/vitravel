@@ -446,6 +446,70 @@ class SchemaService
     }
 
     /**
+     * @param  array<string, mixed>  $service
+     * @return array<string, mixed>
+     */
+    public function lodging(array $service, string $url): array
+    {
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Hotel',
+            'name' => $service['title'] ?? null,
+            'description' => $this->plain($service['summary'] ?? ($service['seoDescription'] ?? null)),
+            'url' => $this->absoluteUrl($url),
+            'image' => filled($service['imageDetail'] ?? $service['image'] ?? null)
+                ? $this->absoluteUrl((string) ($service['imageDetail'] ?? $service['image']))
+                : null,
+            'address' => filled($service['address'] ?? $service['location'] ?? null) ? [
+                '@type' => 'PostalAddress',
+                'streetAddress' => $service['address'] ?? $service['location'],
+                'addressCountry' => 'VN',
+            ] : null,
+        ];
+
+        return $this->filterNull($schema);
+    }
+
+    /**
+     * @param  array<string, mixed>  $service
+     * @return array<string, mixed>
+     */
+    public function serviceOffer(array $service, string $url): array
+    {
+        return $this->filterNull([
+            '@context' => 'https://schema.org',
+            '@type' => 'Service',
+            'name' => $service['title'] ?? null,
+            'description' => $this->plain($service['summary'] ?? ($service['seoDescription'] ?? null)),
+            'url' => $this->absoluteUrl($url),
+            'image' => filled($service['imageDetail'] ?? $service['image'] ?? null)
+                ? $this->absoluteUrl((string) ($service['imageDetail'] ?? $service['image']))
+                : null,
+            'provider' => ['@id' => $this->organizationId()],
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $member
+     * @return array<string, mixed>
+     */
+    public function person(array $member, string $url): array
+    {
+        return $this->filterNull([
+            '@context' => 'https://schema.org',
+            '@type' => 'Person',
+            'name' => $member['name'] ?? null,
+            'jobTitle' => $member['role'] ?? null,
+            'description' => $this->plain($member['short_bio'] ?? ($member['bio'] ?? null)),
+            'url' => $this->absoluteUrl($url),
+            'image' => filled($member['image'] ?? $member['avatar'] ?? null)
+                ? $this->absoluteUrl((string) ($member['image'] ?? $member['avatar']))
+                : null,
+            'worksFor' => ['@id' => $this->organizationId()],
+        ]);
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
